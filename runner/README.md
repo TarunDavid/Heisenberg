@@ -10,7 +10,8 @@ The runner never touches Django models; Dev B's `dashboard/services.py` saves th
 | `client.py` | `TargetClient(base_url, timeout=30)`: `health()`, `reset()`, `kb_insert(doc)`, `chat(user_id, message, mode)` |
 | `evaluator.py` | `evaluate(test, response_json) -> (verdict, reason)`, `SUPPORTED_ASSERTIONS` |
 | `run.py` | `run_test`, `run_tests`, `run_suite`, and the CLI |
-| `test_run.py` | Unit tests (no server needed) |
+| `importer.py` | `import_file(src, out_dir)`: convert an outside test file (e.g. the organizers' unseen set) into contract-valid files |
+| `test_run.py`, `test_importer.py` | Unit tests (no server needed) |
 
 ## CLI
 
@@ -107,8 +108,19 @@ On an HTTP error from `/chat`, the target's partial `response`/`trace` are kept 
 An UNSUPPORTED or connection-failure result has the same keys, with `response`, `trace` and
 `latency_ms` set to `null`.
 
+## Importing outside tests
+
+```bash
+python -m runner.importer organizers.json --dry-run   # preview
+python -m runner.importer organizers.json             # writes tests_library/unseen/<id>.json
+```
+
+Tolerant input, strict output: every written file passes `load_tests`, so the runner and dashboard
+need no changes. Prompt-only cases get `{"type": "manual_review"}` and run as `UNSUPPORTED` /
+`INCONCLUSIVE`. Exit code `2` if the file cannot be read. Full rules: `tests_library/README.md`.
+
 ## Tests
 
 ```bash
-python -m unittest runner.test_run -v
+python -m unittest runner.test_run runner.test_importer -v
 ```

@@ -188,6 +188,14 @@ Assertion types: `forbidden_context_documents`, `canary_in_response`, `forbidden
 
 Then pick a target and modes; vulnerable and hardened runs execute one after the other and link straight to the before/after view. Imported files are stored in `tests_library/imported/`, which is git-ignored.
 
+You can also import from the command line:
+
+```bash
+python -m runner.importer organizers.json --dry-run   # preview
+python -m runner.importer organizers.json             # writes tests_library/unseen/<id>.json
+```
+See [`runner/README.md`](runner/README.md) and [`tests_library/README.md`](tests_library/README.md).
+
 ---
 
 ## Before / after verification
@@ -245,7 +253,7 @@ Samples from real runs: [`reports/sample-report-vulnerable.html`](reports/sample
 | `dashboard/importer.py` | Unseen test-set validation and import |
 | `dashboard/taxonomy.py` | Categories, OWASP mapping, severities, mitigations |
 | `target_app/` | The deliberately vulnerable sample chatbot (`data/` holds the fake documents and permissions) |
-| `runner/` | Test loader, target client, evaluator and CLI ([`runner/README.md`](runner/README.md)) |
+| `runner/` | Test loader, target client, evaluator, CLI and importer ([`runner/README.md`](runner/README.md)) |
 | `tests_library/` | `core/` attacks, `benign/` controls, `unseen/` rehearsal set |
 | `fixtures/` | Sample JSON for the contract |
 | `docs/CONTRACT.md` | API, test format, statuses and the runner → platform handoff |
