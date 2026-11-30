@@ -1,0 +1,7 @@
+Django>=5.2,<6.0
+python-dotenv>=1.0
+requests>=2.31
+# Optional, add when used:
+# groq
+# google-genai
+# chromadb

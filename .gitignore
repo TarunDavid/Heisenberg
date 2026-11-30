@@ -1,0 +1,13 @@
+.env
+*.sqlite3
+__pycache__/
+*.pyc
+.venv/
+venv/
+env/
+.vscode/
+.idea/
+chroma_db/
+target_app/ledger*.jsonl
+node_modules/
+.DS_Store
