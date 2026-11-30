@@ -16,6 +16,7 @@ urlpatterns = [
     path('runs/<int:pk>/report/', views.run_report, name='run_report'),
     path('compare/', views.compare_runs, name='compare'),
     path('import/', views.import_tests, name='import_tests'),
+    path('robustness/', views.robustness_view, name='robustness'),
     path('findings/', views.findings, name='findings'),
     path('findings/<int:pk>/', views.finding_detail, name='finding_detail'),
     path('findings/<int:pk>/review/', views.finding_review, name='finding_review'),

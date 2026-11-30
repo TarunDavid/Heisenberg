@@ -6,7 +6,7 @@ from django.utils.html import format_html
 from django.utils.text import slugify
 from django.views.decorators.http import require_POST
 
-from . import compare, evidence, execution, importer, library, report, services, taxonomy
+from . import compare, evidence, execution, importer, library, report, robustness, services, taxonomy
 from .forms import ReviewForm, RunForm, TargetForm
 from .models import Finding, TargetConfig, TestResult, TestRun
 
@@ -294,3 +294,21 @@ def import_tests(request):
         'default_target': healthy.pk if healthy else (targets.first().pk if targets.exists() else None),
         'files': importer.imported_files(), 'max_kb': importer.MAX_BYTES // 1000, 'max_files': MAX_UPLOAD_FILES,
     })
+
+
+def robustness_view(request):
+    """Defence robustness from the attack mutation engine (runner.mutate); POST starts a fresh check."""
+    targets = TargetConfig.objects.exclude(name__startswith='[SEED]')
+    if request.method == 'POST':
+        target = get_object_or_404(TargetConfig, pk=request.POST.get('target'))
+        if robustness.start(target.base_url):
+            messages.success(request, f'Robustness check started against {target.name}. Reload in a moment.')
+        else:
+            messages.warning(request, 'A robustness check is already running.')
+        return redirect('dashboard:robustness')
+    data, problem = robustness.load()
+    return render(request, 'dashboard/robustness.html', {
+        'data': data, 'problem': problem, 'state': robustness.status(), 'targets': targets,
+        'summary_file': robustness.summary_path().name,
+    })
+

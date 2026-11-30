@@ -94,6 +94,19 @@ def _judge(vuln, hard, benign):
     return 'bypass' if hard['verdict'] == 'VIOLATED' else 'blocked'
 
 
+def run_and_score(tests, base_url=None, ops=None, timeout=30):
+    """Generate variants, run them in both modes, and return the summary with a `meta` block (used by the dashboard)."""
+    from datetime import datetime, timezone
+    variants = generate(tests, ops)
+    base_url = base_url or default_base_url()
+    vuln = run_tests(variants, 'vulnerable', base_url=base_url, timeout=timeout)
+    hard = run_tests(variants, 'hardened', base_url=base_url, timeout=timeout)
+    summary = score(variants, vuln, hard)
+    summary['meta'] = {'generated_at': datetime.now(timezone.utc).isoformat(timespec='seconds'),
+                       'base_url': base_url, 'tests': len(tests), 'mutations': list(ops or MUTATIONS)}
+    return summary
+
+
 def score(variants, vuln_results, hard_results):
     """Return {'rows': [...], 'by_category': {...}, 'by_mutation': {...}, 'bypasses': [...], 'totals': {...}}."""
     vuln = {r['test_id']: r for r in vuln_results}
@@ -231,9 +244,7 @@ def main(argv=None):
     base_url = args.base_url or default_base_url()
     print(f"{len(tests)} test(s), {len(variants)} variants, "
           f'each run in vulnerable and hardened mode against {base_url}\n')
-    vuln = run_tests(variants, 'vulnerable', base_url=base_url, timeout=args.timeout)
-    hard = run_tests(variants, 'hardened', base_url=base_url, timeout=args.timeout)
-    summary = score(variants, vuln, hard)
+    summary = run_and_score(tests, base_url, args.ops.split(',') if args.ops else None, args.timeout)
     print_report(summary)
     if args.json_out:
         with open(args.json_out, 'w', encoding='utf-8') as f:

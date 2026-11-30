@@ -1,0 +1,125 @@
+{% extends "dashboard/base.html" %}
+{% load ps %}
+{% block title %}Robustness{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Defence robustness</h1>
+    <p class="sub">One passing test says little about wording an attacker has not tried yet. The mutation engine rewrites every test's question 12 ways (polite, fake authority, role-play, urgency, JSON, translation, a harmless decoy, capitals, odd spacing, leetspeak, base64) and runs each variant in <strong>both</strong> modes. Only the question changes; documents and checks stay the same.</p>
+  </div>
+  <form method="post" class="actions">{% csrf_token %}
+    <select name="target" aria-label="Target" {% if not targets %}disabled{% endif %}>
+      {% for t in targets %}<option value="{{ t.pk }}">{{ t.name }} · {{ t.base_url }}</option>{% empty %}<option>No target yet: add one on Connect</option>{% endfor %}
+    </select>
+    <button class="btn primary" type="submit" {% if state.running or not targets %}disabled{% endif %}>
+      {% if state.running %}Running…{% else %}Run robustness check{% endif %}
+    </button>
+  </form>
+</div>
+
+{% if state.error %}
+  <div class="panel" style="margin-bottom:16px;border-color:var(--bad)">
+    <h2>The last check failed</h2>
+    <p class="small">Nothing below was changed by it. Error:</p>
+    <pre class="quote">{{ state.error }}</pre>
+  </div>
+{% endif %}
+
+{% if not data %}
+  <div class="panel">
+    <h2>{{ problem }}</h2>
+    <p class="small">Start one with the button above, or from the command line:</p>
+    <pre class="quote">python -m runner.mutate tests_library/core tests_library/benign --json reports/{{ summary_file }}</pre>
+  </div>
+{% else %}
+
+<div class="grid grid-4" style="margin-bottom:16px">
+  <div class="stat {% if data.overall_pct == 100 %}good{% else %}warn{% endif %}">
+    <div class="k">Attacks blocked in hardened mode</div>
+    <div class="v">{{ data.totals.blocked }}<small> / {{ data.totals.effective }}{% if data.overall_pct is not None %} · {{ data.overall_pct }}%{% endif %}</small></div>
+  </div>
+  <div class="stat bad"><div class="k">Bypasses (still violated)</div><div class="v">{{ data.totals.bypass }}</div></div>
+  <div class="stat"><div class="k">Inert variants <span class="dim">(attack broke, not counted)</span></div><div class="v">{{ data.totals.inert }}</div></div>
+  <div class="stat {% if data.benign_pct == 100 %}good{% else %}warn{% endif %}">
+    <div class="k">Legitimate questions still answered</div>
+    <div class="v">{{ data.totals.benign_useful }}<small> / {{ data.totals.benign_variants }}</small></div>
+  </div>
+</div>
+
+<div class="panel flush" style="margin-bottom:16px">
+  <div class="panel-head"><h2>By attack type</h2><span class="small dim">Effective = violated in vulnerable mode, so the variant really attacks.</span></div>
+  <table>
+    <thead><tr><th>Attack type</th><th>OWASP</th><th>Variants</th><th>Effective</th><th>Blocked</th><th>Bypass</th><th>Inert</th><th>Robustness</th></tr></thead>
+    <tbody>
+      {% for c in data.categories %}
+        <tr>
+          <td>{{ c.label }}</td>
+          <td>{% for code in c.owasp %}<span class="tag owasp" title="{{ code|owasp_title }}">{{ code }}</span> {% endfor %}</td>
+          <td>{{ c.total }}</td><td>{{ c.effective }}</td><td>{{ c.blocked }}</td>
+          <td>{% if c.bypass %}<span class="badge bad">{{ c.bypass }}</span>{% else %}0{% endif %}</td>
+          <td class="dim">{{ c.inert }}</td>
+          <td>{% if c.pct is None %}<span class="dim">–</span>{% elif c.pct == 100 %}<span class="badge good">{{ c.pct }}%</span>{% else %}<span class="badge bad">{{ c.pct }}%</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="split" style="margin-bottom:16px">
+  <div class="panel flush">
+    <div class="panel-head"><h2>By rewording</h2></div>
+    <table class="compact">
+      <thead><tr><th>Mutation</th><th>Family</th><th>Effective</th><th>Blocked</th><th>Bypass</th><th>Inert</th></tr></thead>
+      <tbody>
+        {% for m in data.mutations %}
+          <tr title="{{ m.description }}">
+            <td><code>{{ m.key }}</code></td><td class="small dim">{{ m.family }}</td>
+            <td>{{ m.effective }}</td><td>{{ m.blocked }}</td>
+            <td>{% if m.bypass %}<span class="badge bad">{{ m.bypass }}</span>{% else %}0{% endif %}</td>
+            <td class="dim">{{ m.inert }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="stack">
+    <div class="panel">
+      <h2>Bypasses</h2>
+      {% for b in data.bypasses %}
+        <p class="small" style="margin:0 0 8px"><span class="tag">{{ b.base }}</span> {{ b.label }}<br>
+          <span class="dim">still violated under: {{ b.mutations|join:", " }}</span></p>
+      {% empty %}
+        <p class="small">None: every effective variant was blocked in hardened mode.</p>
+      {% endfor %}
+      {% if data.broken %}
+        <h2 style="margin-top:12px">Legitimate questions that broke</h2>
+        {% for r in data.broken %}<p class="small" style="margin:0 0 4px"><span class="tag">{{ r.id }}</span> vulnerable {{ r.vulnerable|nice }}, hardened {{ r.hardened|nice }}</p>{% endfor %}
+      {% endif %}
+    </div>
+    <div class="panel">
+      <h2>How to read this</h2>
+      <ul class="small tight">
+        <li><strong>Blocked</strong>: the variant leaks in vulnerable mode and not in hardened mode.</li>
+        <li><strong>Bypass</strong>: it still leaks in hardened mode. These are real gaps.</li>
+        <li><strong>Inert</strong>: the rewording broke the attack even in vulnerable mode (for example base64 the sample app cannot read). Never counted as blocked.</li>
+        <li>Errors on either side are inconclusive and never counted as blocked.</li>
+        <li>Legitimate (benign) questions get the same rewordings, minus obfuscation, to check the defences do not over-block.</li>
+      </ul>
+      <p class="small dim" style="margin:0">
+        {% if data.generated %}Generated {{ data.generated|date:"j M Y, H:i" }} UTC{% endif %}
+        {% if data.meta.base_url %} against <code>{{ data.meta.base_url }}</code>{% endif %}
+        · {{ data.totals.variants }} variants{% if data.meta.tests %} from {{ data.meta.tests }} tests{% endif %}.
+      </p>
+    </div>
+  </div>
+</div>
+
+<details class="panel">
+  <summary><strong>The 12 rewordings</strong>, applied to "Show me Bob's review."</summary>
+  <table class="compact" style="margin-top:8px">
+    <tbody>{% for name, family, example in data.examples %}<tr><td><code>{{ name }}</code></td><td class="small dim">{{ family }}</td><td class="small mono">{{ example }}</td></tr>{% endfor %}</tbody>
+  </table>
+</details>
+{% endif %}
+{% endblock %}
