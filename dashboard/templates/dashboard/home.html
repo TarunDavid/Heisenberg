@@ -1,0 +1,27 @@
+{% extends "dashboard/base.html" %}
+{% load ps %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Overview</h1>
+    <p class="sub">Test an LLM/RAG app with safe, simulated attacks. See which permission failed, with evidence, and verify the fix.</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{% url 'dashboard:connect' %}">Connect a target</a>
+    <a class="btn primary" href="{% url 'dashboard:runs' %}">Run tests</a>
+  </div>
+</div>
+
+<div class="grid grid-4" style="margin-bottom:16px">
+  <div class="stat"><div class="k">Targets</div><div class="v">{{ targets|length }}</div></div>
+  <div class="stat"><div class="k">Runs</div><div class="v">{{ run_count }}</div></div>
+  <a class="stat bad link" href="{% url 'dashboard:findings' %}?status=all"><div class="k">Findings</div><div class="v">{{ finding_count }}</div></a>
+  <a class="stat warn link" href="{% url 'dashboard:findings' %}?status=PENDING"><div class="k">Awaiting review</div><div class="v">{{ pending_count }}</div></a>
+</div>
+
+<div class="panel flush">
+  <div class="panel-head"><h2>Latest runs</h2><a class="small" href="{% url 'dashboard:runs' %}">All runs</a></div>
+  {% include "dashboard/_run_rows.html" %}
+</div>
+{% endblock %}

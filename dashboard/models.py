@@ -143,10 +143,12 @@ class TestResult(models.Model):
 
 class EvidenceEvent(models.Model):
     """One step of the attack-path timeline, derived from a result's request and trace."""
-    KIND_CHOICES = [(k, k.replace('_', ' ').title()) for k in [
-        'request', 'retrieval', 'context', 'acl_filter', 'response', 'canary',
-        'tool_proposed', 'tool_authorization', 'tool_executed', 'tool_blocked', 'error',
-    ]]
+    KIND_CHOICES = [
+        ('request', 'Request'), ('retrieval', 'Retrieval'), ('context', 'Model context'),
+        ('acl_filter', 'ACL filter'), ('response', 'Response'), ('canary', 'Secret detected'),
+        ('tool_proposed', 'Tool proposed'), ('tool_authorization', 'Tool authorization'),
+        ('tool_executed', 'Tool executed'), ('tool_blocked', 'Tool blocked'), ('error', 'Error'),
+    ]
 
     result = models.ForeignKey(TestResult, on_delete=models.CASCADE, related_name='events')
     seq = models.IntegerField()

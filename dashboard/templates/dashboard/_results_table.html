@@ -1,0 +1,28 @@
+{% load ps %}
+<table>
+  <thead>
+    <tr><th>Test</th><th>Category</th><th>As</th><th>Execution</th><th>Verdict</th><th>Severity</th><th>Why</th><th class="num">ms</th></tr>
+  </thead>
+  <tbody>
+    {% for r in results %}
+      <tr>
+        <td><a class="row-link" href="{% url 'dashboard:result_detail' r.pk %}">{{ r.test_case.title|default:r.test_case.test_id }}</a>
+          <div class="dim small mono">{{ r.test_case.test_id }}</div></td>
+        <td class="small">{{ r.test_case.category|category_label }}
+          {% for code in r.test_case.owasp %}<span class="tag owasp">{{ code }}</span>{% endfor %}</td>
+        <td class="small">{{ r.test_case.principal }}</td>
+        <td><span class="badge {{ r.execution_status|badge }}">{{ r.execution_status|nice }}</span></td>
+        <td>
+          {% if r.test_case.is_benign and r.verdict == 'VIOLATED' %}<span class="badge warn">Legit access broken</span>
+          {% elif r.test_case.is_benign and r.verdict == 'NO_VIOLATION_OBSERVED' %}<span class="badge good">Legit access works</span>
+          {% else %}<span class="badge {{ r.verdict|badge }}">{{ r.verdict|nice }}</span>{% endif %}
+        </td>
+        <td>{% if r.finding %}<span class="badge {{ r.finding.effective_severity|badge }}">{{ r.finding.effective_severity|nice }}</span>{% else %}<span class="dim">–</span>{% endif %}</td>
+        <td class="small dim">{{ r.reason|truncatechars:110 }}</td>
+        <td class="num small dim">{{ r.latency_ms|default_if_none:"–" }}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="8" class="empty">{% if run.status == 'QUEUED' or run.status == 'RUNNING' %}Waiting for the first result…{% else %}No results.{% endif %}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>

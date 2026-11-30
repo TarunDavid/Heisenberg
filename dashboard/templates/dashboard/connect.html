@@ -1,0 +1,54 @@
+{% extends "dashboard/base.html" %}
+{% load ps %}
+{% block title %}Connect{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Connect a target</h1>
+    <p class="sub">Point Heisenberg at an LLM/RAG app that serves the test contract. Use only apps you own. The bundled sample app is at <code>/target</code>.</p>
+  </div>
+</div>
+
+<div class="split">
+  <div class="panel flush">
+    <div class="panel-head"><h2>Targets</h2></div>
+    <table>
+      <thead><tr><th>Name</th><th>Base URL</th><th>Default mode</th><th>Health</th><th></th></tr></thead>
+      <tbody>
+        {% for t in targets %}
+          <tr>
+            <td><strong>{{ t.name }}</strong>{% if t.notes %}<div class="dim small">{{ t.notes }}</div>{% endif %}</td>
+            <td><code>{{ t.base_url }}</code></td>
+            <td><span class="badge {{ t.mode|badge }}">{{ t.mode }}</span></td>
+            <td>
+              {% if t.last_health_ok is None %}<span class="badge muted">Not checked</span>
+              {% elif t.last_health_ok %}<span class="badge good"><span class="dot"></span>Healthy</span>
+              {% else %}<span class="badge bad"><span class="dot"></span>Unreachable</span>{% endif %}
+              {% if t.last_health_at %}<div class="dim small" title="{{ t.last_health_detail }}">{{ t.last_health_at|date:"H:i:s" }}</div>{% endif %}
+            </td>
+            <td class="num">
+              <div class="actions" style="justify-content:flex-end">
+                <form class="inline" method="post" action="{% url 'dashboard:target_health' t.pk %}">{% csrf_token %}
+                  <button class="btn small" type="submit">Check health</button>
+                </form>
+                <a class="btn small primary" href="{% url 'dashboard:runs' %}?target={{ t.pk }}">Run tests</a>
+              </div>
+            </td>
+          </tr>
+          {% if t.last_health_ok is False %}
+            <tr><td colspan="5"><div class="callout bad small"><strong>Last health check failed.</strong><pre>{{ t.last_health_detail }}</pre></div></td></tr>
+          {% endif %}
+        {% empty %}
+          <tr><td colspan="5" class="empty">No targets yet. Add the sample app using the form.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <form class="panel" method="post">{% csrf_token %}
+    <h2>Add target</h2>
+    {% for field in form %}{% include "dashboard/_field.html" %}{% endfor %}
+    <button class="btn primary" type="submit">Save and check health</button>
+  </form>
+</div>
+{% endblock %}

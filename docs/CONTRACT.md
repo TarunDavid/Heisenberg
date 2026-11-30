@@ -1,4 +1,4 @@
-# PromptShield AI: Dev A ↔ Dev B contract
+# Heisenberg: Dev A ↔ Dev B contract
 
 Both devs build against this file and `fixtures/*.json`. **Change either only after telling the other dev**, and update both together.
 

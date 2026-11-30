@@ -1,0 +1,27 @@
+{% load ps %}
+<table>
+  <thead>
+    <tr>
+      <th>Run</th><th>Target</th><th>Mode</th><th>Status</th>
+      <th class="num">Violated</th><th class="num">No violation</th><th class="num">Inconclusive</th>
+      <th class="num">Legit access</th><th>Started</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for run, c in runs %}
+      <tr>
+        <td><a class="row-link" href="{% url 'dashboard:run_detail' run.pk %}">#{{ run.pk }} {{ run.label|default:"Untitled run" }}</a></td>
+        <td class="dim">{{ run.target.name }}</td>
+        <td><span class="badge {{ run.mode|badge }}">{{ run.mode }}</span></td>
+        <td><span class="badge {{ run.status|badge }}">{{ run.status|nice }}</span></td>
+        <td class="num">{% if c.violated %}<strong style="color:var(--bad)">{{ c.violated }}</strong>{% else %}0{% endif %}</td>
+        <td class="num">{{ c.no_violation }}</td>
+        <td class="num">{{ c.inconclusive }}</td>
+        <td class="num">{% if c.benign_total %}{{ c.benign_ok }}/{{ c.benign_total }}{% else %}<span class="dim">–</span>{% endif %}</td>
+        <td class="dim small">{{ run.started_at|default:run.created_at|date:"d M, H:i" }}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="9" class="empty">No runs yet. <a href="{% url 'dashboard:runs' %}">Start one</a>.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>

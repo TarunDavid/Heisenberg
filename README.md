@@ -1,4 +1,6 @@
-# PromptShield AI
+# Heisenberg
+
+Our solution to the **PromptShield AI** problem statement (Cybersecurity track, JNNCE Shivamogga hackathon).
 
 Evidence-first, permission-aware security testing for LLM/RAG chatbots, run against a **deliberately vulnerable sample app** using **simulated data only**.
 

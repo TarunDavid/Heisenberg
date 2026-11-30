@@ -82,6 +82,8 @@ DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
         'NAME': BASE_DIR / 'db.sqlite3',
+        # Background test runs write while pages poll: wait for locks, allow concurrent readers.
+        'OPTIONS': {'timeout': 20, 'init_command': 'PRAGMA journal_mode=WAL;'},
     }
 }
 
@@ -132,3 +134,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 TARGET_BASE_URL = os.getenv('TARGET_BASE_URL', 'http://127.0.0.1:8000/target')
 # LLM provider for the sample target app: mock | groq | gemini | ollama
 LLM_PROVIDER = os.getenv('LLM_PROVIDER', 'mock')
+# Folder with test-case JSON: core/, benign/, unseen/
+TESTS_LIBRARY_DIR = BASE_DIR / 'tests_library'
+# Seconds the dashboard waits for the target's /health
+TARGET_HEALTH_TIMEOUT = 5

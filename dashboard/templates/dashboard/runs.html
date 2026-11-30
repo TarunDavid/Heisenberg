@@ -1,0 +1,40 @@
+{% extends "dashboard/base.html" %}
+{% load ps %}
+{% block title %}Runs{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Test runs</h1>
+    <p class="sub">Each run resets the target, executes the selected tests and records the evidence.</p>
+  </div>
+</div>
+
+<div class="split">
+  <div class="panel flush">
+    <div class="panel-head"><h2>All runs</h2></div>
+    {% include "dashboard/_run_rows.html" %}
+  </div>
+
+  <form class="panel" method="post">{% csrf_token %}
+    <h2>Start a run</h2>
+    {% if not has_targets %}
+      <div class="callout warn" style="margin-bottom:14px">No target connected yet. <a href="{% url 'dashboard:connect' %}">Connect one first.</a></div>
+    {% endif %}
+    {% include "dashboard/_field.html" with field=form.target %}
+    {% include "dashboard/_field.html" with field=form.mode %}
+    <div class="field">
+      <label>Test suites</label>
+      <div class="checks">
+        {% for choice in form.suites %}
+          <label>{{ choice.tag }} {{ choice.choice_label }}
+            <span class="dim small">· {% for key, n in suite_counts.items %}{% if key == choice.data.value %}{{ n }} test{{ n|pluralize }}{% endif %}{% endfor %}</span>
+          </label>
+        {% endfor %}
+      </div>
+      {{ form.suites.errors }}
+    </div>
+    {% include "dashboard/_field.html" with field=form.label %}
+    <button class="btn primary" type="submit" {% if not has_targets %}disabled{% endif %}>Start run</button>
+  </form>
+</div>
+{% endblock %}

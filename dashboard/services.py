@@ -97,3 +97,12 @@ def ingest_result(run, result, source='core'):
     else:
         Finding.objects.filter(result=obj).delete()
     return obj
+
+
+def record_review(finding, decision, reviewer, note='', severity_override='', owasp_override=None):
+    """Append a reviewer decision. Never edits the finding or the machine result."""
+    from .models import ReviewDecision
+    return ReviewDecision.objects.create(
+        finding=finding, decision=decision, reviewer=reviewer.strip(), note=note or '',
+        severity_override=severity_override or '', owasp_override=list(owasp_override or []),
+    )

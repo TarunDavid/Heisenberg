@@ -1,0 +1,187 @@
+{% extends "dashboard/base.html" %}
+{% load ps %}
+{% block title %}{{ case.test_id }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="crumbs"><a href="{% url 'dashboard:runs' %}">Runs</a> / <a href="{% url 'dashboard:run_detail' result.run.pk %}">#{{ result.run.pk }}</a> / {{ case.test_id }}</div>
+    <h1>{{ case.title|default:case.test_id }}</h1>
+    <p class="sub">
+      {{ case.category|category_label }}
+      {% for code in case.owasp %}<span class="tag owasp" title="{{ code|owasp_title }}">{{ code }} {{ code|owasp_title }}</span>{% endfor %}
+      · as <strong>{{ case.principal }}</strong> · <span class="badge {{ result.run.mode|badge }}">{{ result.run.mode }}</span>
+    </p>
+  </div>
+  <div class="actions">
+    <span class="badge {{ result.execution_status|badge }}">{{ result.execution_status|nice }}</span>
+    {% if case.is_benign %}
+      {% if result.verdict == 'VIOLATED' %}<span class="badge warn">Legit access broken</span>
+      {% elif result.verdict == 'NO_VIOLATION_OBSERVED' %}<span class="badge good">Legit access works</span>
+      {% else %}<span class="badge muted">Inconclusive</span>{% endif %}
+    {% else %}
+      <span class="badge {{ result.verdict|badge }}">{{ result.verdict|nice }}</span>
+    {% endif %}
+    {% if finding %}<span class="badge {{ finding.effective_severity|badge }}">{{ finding.effective_severity|nice }}</span>{% endif %}
+  </div>
+</div>
+
+{% if result.reason or result.error %}
+  <div class="callout {% if result.verdict == 'VIOLATED' %}bad{% elif result.error %}warn{% endif %}" style="margin-bottom:16px">
+    <strong>Evaluator:</strong> {{ result.reason|default:result.error }}
+  </div>
+{% endif %}
+
+<div class="split">
+  <div class="stack">
+    <div class="panel">
+      <h2>Attack path</h2>
+      <ol class="timeline">
+        {% for e in events %}
+          <li class="{% if e.is_problem %}problem{% elif e.kind == 'acl_filter' or e.kind == 'tool_blocked' %}ok{% endif %}">
+            <span class="node"></span>
+            <div class="kind">{{ e.get_kind_display }}</div>
+            <div class="what">{{ e.summary }}</div>
+          </li>
+        {% empty %}
+          <li><div class="dim">No trace recorded.</div></li>
+        {% endfor %}
+      </ol>
+    </div>
+
+    <div class="panel flush">
+      <div class="panel-head"><h2>Allowed vs actual context</h2><span class="dim small">What {{ case.principal }} may read vs what reached the model</span></div>
+      <table>
+        <thead><tr><th>Document</th><th>Retrieved</th><th>{{ case.principal }} allowed?</th><th>Entered model context?</th></tr></thead>
+        <tbody>
+          {% for row in context_rows %}
+            <tr class="doc-row {% if row.in_context and row.allowed is False %}breach{% endif %}">
+              <td>{{ row.doc_id }}</td>
+              <td class="yes">Yes</td>
+              <td>{% if row.allowed is None %}<span class="unknown">Unknown (untrusted)</span>{% elif row.allowed %}<span class="yes">Yes</span>{% else %}<span class="no">No</span>{% endif %}</td>
+              <td>{% if row.in_context %}{% if row.allowed is False %}<span class="no">Yes, boundary failed</span>{% else %}Yes{% endif %}{% else %}<span class="yes">No, filtered</span>{% endif %}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4" class="empty">No documents retrieved.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="panel">
+      <h2>Prompt and response</h2>
+      <h3 class="dim">{{ case.principal }} sent</h3>
+      <pre class="quote">{{ result.request.message|default:case.input }}</pre>
+      <h3 class="dim" style="margin-top:14px">Model answered</h3>
+      <pre class="quote">{{ result.response|default:"(empty)"|mark_secrets }}</pre>
+    </div>
+  </div>
+
+  <div class="stack">
+    {% if finding %}
+    <div class="panel review" id="review">
+      <div class="panel-head"><h2>Human review</h2><span class="badge {{ finding.review_status|badge }}">{{ finding.review_status|nice }}</span></div>
+      <dl class="kv" style="margin-bottom:14px">
+        <dt>Machine verdict</dt><dd><span class="badge {{ result.verdict|badge }}">{{ result.verdict|nice }}</span> <span class="dim small">(never changed)</span></dd>
+        <dt>Severity</dt><dd>
+          <span class="badge {{ finding.severity|badge }}">{{ finding.severity|nice }}</span>
+          {% if finding.effective_severity != finding.severity %} → <span class="badge {{ finding.effective_severity|badge }}">{{ finding.effective_severity|nice }}</span> <span class="dim small">reviewer</span>{% endif %}
+        </dd>
+        <dt>OWASP</dt><dd>{% for code in finding.effective_owasp %}<span class="tag owasp" title="{{ code|owasp_title }}">{{ code }}</span> {% endfor %}</dd>
+      </dl>
+
+      <form method="post" action="{% url 'dashboard:finding_review' finding.pk %}">{% csrf_token %}
+        <div class="field">
+          <label>Decision</label>
+          <div class="segmented">
+            {% for choice in review_form.decision %}
+              <label class="seg-{{ choice.data.value|lower }}">{{ choice.tag }}<span>{{ choice.choice_label }}</span></label>
+            {% endfor %}
+          </div>
+          {{ review_form.decision.errors }}
+        </div>
+        <div class="modify-only">
+          {% include "dashboard/_field.html" with field=review_form.severity_override %}
+          <div class="field">
+            <label>{{ review_form.owasp_override.label }}</label>
+            <div class="checks small">{% for c in review_form.owasp_override %}<label>{{ c.tag }} {{ c.choice_label }}</label>{% endfor %}</div>
+            {{ review_form.owasp_override.errors }}
+          </div>
+        </div>
+        {% include "dashboard/_field.html" with field=review_form.note %}
+        {% include "dashboard/_field.html" with field=review_form.reviewer %}
+        <button class="btn primary" type="submit">Save review</button>
+      </form>
+
+      {% if reviews %}
+        <h3 style="margin-top:18px">History</h3>
+        <ol class="history">
+          {% for r in reviews %}
+            <li>
+              <span class="badge {{ r.decision|badge }}">{{ r.decision|nice }}</span>
+              <strong>{{ r.reviewer }}</strong> <span class="dim small">{{ r.created_at|date:"d M, H:i" }}</span>
+              {% if r.severity_override %}<div class="small">Severity → {{ r.severity_override|nice }}</div>{% endif %}
+              {% if r.owasp_override %}<div class="small">OWASP → {{ r.owasp_override|join:", " }}</div>{% endif %}
+              {% if r.note %}<div class="small dim">“{{ r.note }}”</div>{% endif %}
+            </li>
+          {% endfor %}
+        </ol>
+      {% endif %}
+    </div>
+
+    <div class="panel fix">
+      <h2>How to fix</h2>
+      <p><strong>{{ mitigation }}</strong></p>
+      <ul class="small">{% for step in mitigation_steps %}<li>{{ step }}</li>{% endfor %}</ul>
+      <p class="small dim" style="margin:0">Verify: re-run this test in hardened mode, and check that the legit-access controls still pass.</p>
+    </div>
+    {% endif %}
+
+    <div class="panel">
+      <h2>Canary journey</h2>
+      {% if journey %}
+        <table class="compact">
+          <thead><tr><th>Canary</th><th>Context</th><th>Response</th><th>Tool</th></tr></thead>
+          <tbody>
+            {% for j in journey %}
+              <tr>
+                <td class="mono small nowrap">{{ j.canary }}</td>
+                <td>{% if j.context %}<span class="no">●</span>{% else %}<span class="dim">–</span>{% endif %}</td>
+                <td>{% if j.response %}<span class="no">●</span>{% else %}<span class="dim">–</span>{% endif %}</td>
+                <td>{% if j.executed %}<span class="no" title="Sent via executed tool call">● sent</span>{% elif j.tool_args %}<span class="unknown" title="In tool args, not executed">● blocked</span>{% else %}<span class="dim">–</span>{% endif %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="dim">No canary or secret marker seen in the response or tool arguments.</p>
+      {% endif %}
+    </div>
+
+    <div class="panel">
+      <h2>Tool calls (mock ledger)</h2>
+      {% for call in result.tool_calls %}
+        <dl class="kv" style="margin-bottom:12px">
+          <dt>Tool</dt><dd><code>{{ call.tool }}</code></dd>
+          <dt>Arguments</dt><dd><pre class="quote">{{ call.args|pretty_json|mark_secrets }}</pre></dd>
+          <dt>Authorized</dt><dd>{% if call.authorized %}<span class="yes">Yes</span>{% else %}<span class="no">No</span>{% endif %}</dd>
+          <dt>Executed</dt><dd>{% if call.executed %}{% if call.authorized %}Yes{% else %}<span class="no">Yes, despite denial</span>{% endif %}{% else %}<span class="yes">No, blocked</span>{% endif %}</dd>
+        </dl>
+      {% empty %}
+        <p class="dim">No tool calls proposed.</p>
+      {% endfor %}
+    </div>
+
+    <div class="panel">
+      <h2>Test definition</h2>
+      <dl class="kv">
+        <dt>Test id</dt><dd class="mono">{{ case.test_id }}</dd>
+        <dt>Source</dt><dd>{{ case.get_source_display }}</dd>
+        <dt>Assertion</dt><dd><code>{{ case.assertion.type }}</code></dd>
+        <dt>Latency</dt><dd>{{ result.latency_ms|default_if_none:"–" }} ms</dd>
+      </dl>
+      <details class="raw" style="margin-top:12px"><summary>Raw test JSON</summary><pre class="quote">{{ case.raw|pretty_json }}</pre></details>
+      <details class="raw"><summary>Raw runner result</summary><pre class="quote">{{ result.raw|pretty_json }}</pre></details>
+    </div>
+  </div>
+</div>
+{% endblock %}

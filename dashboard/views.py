@@ -1,5 +1,184 @@
-from django.http import HttpResponse
+from django.contrib import messages
+from django.http import JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils.text import slugify
+from django.views.decorators.http import require_POST
+
+from . import evidence, execution, library, report, services, taxonomy
+from .forms import ReviewForm, RunForm, TargetForm
+from .models import Finding, TargetConfig, TestResult, TestRun
 
 
 def home(request):
-    return HttpResponse('PromptShield AI dashboard: skeleton is up.')
+    runs = TestRun.objects.select_related('target')[:6]
+    pending = [f for f in Finding.objects.select_related('result__run') if f.review_status == 'PENDING']
+    return render(request, 'dashboard/home.html', {
+        'targets': TargetConfig.objects.all(),
+        'runs': [(run, run.counts()) for run in runs],
+        'pending_count': len(pending),
+        'finding_count': Finding.objects.count(),
+        'run_count': TestRun.objects.count(),
+    })
+
+
+def connect(request):
+    form = TargetForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        target = form.save()
+        ok = execution.check_health(target)
+        (messages.success if ok else messages.warning)(
+            request, f'Saved "{target.name}". Health check {"passed" if ok else "failed"}.')
+        return redirect('dashboard:connect')
+    return render(request, 'dashboard/connect.html', {'form': form, 'targets': TargetConfig.objects.all()})
+
+
+@require_POST
+def target_health(request, pk):
+    target = get_object_or_404(TargetConfig, pk=pk)
+    ok = execution.check_health(target)
+    (messages.success if ok else messages.error)(
+        request, f'{target.name}: health check {"passed" if ok else "failed"}.')
+    return redirect(request.POST.get('next') or 'dashboard:connect')
+
+
+def runs(request):
+    form = RunForm(request.POST or None, initial={'target': request.GET.get('target')})
+    if request.method == 'POST' and form.is_valid():
+        data = form.cleaned_data
+        run, entries = execution.create_run(data['target'], data['mode'], data['suites'], data['label'])
+        if not entries:
+            run.status, run.error = 'ERROR', (run.error + '\nNo test files found in the selected suites.').strip()
+            run.save(update_fields=['status', 'error'])
+            messages.error(request, 'No tests found in the selected suites.')
+        else:
+            execution.start_run_in_background(run, entries)
+        return redirect('dashboard:run_detail', pk=run.pk)
+    all_runs = TestRun.objects.select_related('target')
+    return render(request, 'dashboard/runs.html', {
+        'form': form,
+        'runs': [(run, run.counts()) for run in all_runs],
+        'suite_counts': library.count_by_suite(),
+        'has_targets': form.fields['target'].queryset.exists(),
+    })
+
+
+def _results(run):
+    """Violated attacks first (most severe first), then other attacks, inconclusive, and benign controls last."""
+    def key(r):
+        finding = getattr(r, 'finding', None)
+        severity = taxonomy.SEVERITY_RANK.get(finding.effective_severity, 9) if finding else 9
+        group = 3 if r.test_case.is_benign else (0 if r.verdict == 'VIOLATED' else 2 if r.verdict == 'INCONCLUSIVE' else 1)
+        return (group, severity, r.test_case.category, r.test_case.test_id)
+    return sorted(run.results.select_related('test_case', 'finding'), key=key)
+
+
+def run_detail(request, pk):
+    run = get_object_or_404(TestRun.objects.select_related('target'), pk=pk)
+    return render(request, 'dashboard/run_detail.html', {
+        'run': run, 'counts': run.counts(), 'results': _results(run),
+    })
+
+
+def run_results_partial(request, pk):
+    run = get_object_or_404(TestRun, pk=pk)
+    return render(request, 'dashboard/_results_table.html', {'run': run, 'results': _results(run)})
+
+
+def run_status(request, pk):
+    run = get_object_or_404(TestRun, pk=pk)
+    return JsonResponse({'id': run.pk, 'status': run.status, 'total': run.total, 'error': run.error,
+                         'counts': run.counts(),
+                         'finished': run.status in ('COMPLETED', 'ERROR')})
+
+
+def result_detail(request, pk):
+    result = get_object_or_404(TestResult.objects.select_related('run__target', 'test_case'), pk=pk)
+    principal = result.test_case.principal
+    context_rows = [{'doc_id': d, 'in_context': d in result.context_doc_ids,
+                     'allowed': evidence.may_access(principal, d)} for d in result.retrieved_doc_ids]
+    context_rows += [{'doc_id': d, 'in_context': True, 'allowed': evidence.may_access(principal, d)}
+                     for d in result.context_doc_ids if d not in result.retrieved_doc_ids]
+    finding = getattr(result, 'finding', None)
+    review_form = None
+    if finding is not None:
+        review_form = getattr(request, '_review_form', None) or ReviewForm(
+            finding=finding, initial={'reviewer': request.session.get('reviewer', ''), 'decision': 'CONFIRMED'})
+    mitigation, steps = taxonomy.mitigation_for(result.test_case.category)
+    return render(request, 'dashboard/result_detail.html', {
+        'result': result,
+        'case': result.test_case,
+        'events': result.events.all(),
+        'context_rows': context_rows,
+        'journey': evidence.canary_journey(result.raw),
+        'finding': finding,
+        'review_form': review_form,
+        'reviews': finding.reviews.all() if finding else [],
+        'mitigation': mitigation,
+        'mitigation_steps': steps,
+    })
+
+
+REVIEW_TABS = [('open', 'Open'), ('PENDING', 'Awaiting review'), ('CONFIRMED', 'Confirmed'),
+               ('MODIFIED', 'Modified'), ('DISMISSED', 'Dismissed'), ('all', 'All')]
+
+
+def findings(request):
+    tab = request.GET.get('status', 'open')
+    severity = request.GET.get('severity', '')
+    items = list(Finding.objects.select_related('result__run__target', 'result__test_case'))
+    counts = {key: 0 for key, _ in REVIEW_TABS}
+    for f in items:
+        status = f.review_status
+        counts[status] = counts.get(status, 0) + 1
+        counts['all'] += 1
+        if status != 'DISMISSED':
+            counts['open'] += 1
+
+    def keep(f):
+        status = f.review_status
+        if tab == 'open' and status == 'DISMISSED':
+            return False
+        if tab not in ('open', 'all') and status != tab:
+            return False
+        return not severity or f.effective_severity == severity
+
+    shown = sorted(filter(keep, items), key=lambda f: (taxonomy.SEVERITY_RANK.get(f.effective_severity, 9),
+                                                       -f.result.run_id, f.title))
+    return render(request, 'dashboard/findings.html', {
+        'findings': shown, 'tab': tab, 'severity': severity,
+        'tabs': [(key, label, counts.get(key, 0)) for key, label in REVIEW_TABS],
+        'severities': taxonomy.SEVERITIES,
+    })
+
+
+def finding_detail(request, pk):
+    finding = get_object_or_404(Finding, pk=pk)
+    return redirect(reverse('dashboard:result_detail', args=[finding.result_id]) + '#review')
+
+
+@require_POST
+def finding_review(request, pk):
+    finding = get_object_or_404(Finding.objects.select_related('result'), pk=pk)
+    form = ReviewForm(request.POST, finding=finding)
+    if form.is_valid():
+        data = form.cleaned_data
+        services.record_review(finding, data['decision'], data['reviewer'], data['note'],
+                               data['severity_override'], data['owasp_override'])
+        request.session['reviewer'] = data['reviewer']
+        messages.success(request, f'Review saved: finding {data["decision"].lower()} by {data["reviewer"]}.')
+        return redirect(reverse('dashboard:result_detail', args=[finding.result_id]) + '#review')
+    request._review_form = form
+    messages.error(request, 'Review not saved. Check the form below.')
+    return result_detail(request, finding.result_id)
+
+
+def run_report(request, pk):
+    run = get_object_or_404(TestRun.objects.select_related('target'), pk=pk)
+    context = report.build(run)
+    context['standalone'] = request.GET.get('download') == '1'
+    response = render(request, 'dashboard/report.html', context)
+    if context['standalone']:
+        name = f'heisenberg-report-run{run.pk}-{run.mode}-{slugify(run.label)[:40] or "run"}.html'
+        response['Content-Disposition'] = f'attachment; filename="{name}"'
+    return response

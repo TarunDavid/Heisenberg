@@ -1,0 +1,44 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Heisenberg{% endblock %} · Heisenberg</title>
+  <link rel="stylesheet" href="{% static 'dashboard/app.css' %}">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  {% with url_name=request.resolver_match.url_name %}
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="{% url 'dashboard:home' %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3z"/><path d="m9 12 2 2 4-4"/>
+        </svg>
+        Heisenberg
+      </a>
+      <nav class="nav">
+        <a href="{% url 'dashboard:home' %}" class="{% if url_name == 'home' %}active{% endif %}">Overview</a>
+        <a href="{% url 'dashboard:connect' %}" class="{% if url_name == 'connect' %}active{% endif %}">Connect</a>
+        <a href="{% url 'dashboard:runs' %}" class="{% if url_name == 'runs' or url_name == 'run_detail' or url_name == 'result_detail' %}active{% endif %}">Runs</a>
+        <a href="{% url 'dashboard:findings' %}" class="{% if url_name == 'findings' %}active{% endif %}">Findings</a>
+        {% block extra_nav %}{% endblock %}
+      </nav>
+      <span class="note">Simulated data only</span>
+    </div>
+  </header>
+  {% endwith %}
+
+  <main>
+    {% if messages %}
+      <ul class="messages">
+        {% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}
+      </ul>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer>A result of "no violation observed" means no violation was seen for that test. It does not mean the system is secure.</footer>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

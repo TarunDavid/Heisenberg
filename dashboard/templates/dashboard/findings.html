@@ -1,0 +1,58 @@
+{% extends "dashboard/base.html" %}
+{% load ps %}
+{% block title %}Findings{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Findings</h1>
+    <p class="sub">Violations raised by the evaluator. A reviewer confirms, modifies or dismisses each one. The machine verdict is always kept.</p>
+  </div>
+</div>
+
+<div class="toolbar">
+  <nav class="tabs" aria-label="Review status">
+    {% for key, label, n in tabs %}
+      <a href="?status={{ key }}{% if severity %}&severity={{ severity }}{% endif %}" class="{% if key == tab %}active{% endif %}">{{ label }} <span class="count">{{ n }}</span></a>
+    {% endfor %}
+  </nav>
+  <form method="get" class="actions">
+    <input type="hidden" name="status" value="{{ tab }}">
+    <select name="severity" onchange="this.form.submit()" aria-label="Severity">
+      <option value="">All severities</option>
+      {% for s in severities %}<option value="{{ s }}" {% if s == severity %}selected{% endif %}>{{ s|nice }}</option>{% endfor %}
+    </select>
+  </form>
+</div>
+
+<div class="panel flush">
+  <table>
+    <thead>
+      <tr><th>Severity</th><th>Finding</th><th>OWASP</th><th>As</th><th>Run</th><th>Review</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for f in findings %}
+        <tr>
+          <td class="nowrap">
+            <span class="badge {{ f.effective_severity|badge }}">{{ f.effective_severity|nice }}</span>
+            {% if f.effective_severity != f.severity %}<div class="dim small">was {{ f.severity|nice }}</div>{% endif %}
+          </td>
+          <td><a class="row-link" href="{% url 'dashboard:result_detail' f.result_id %}">{{ f.title }}</a>
+            <div class="dim small">{{ f.category|category_label }}</div></td>
+          <td>{% for code in f.effective_owasp %}<span class="tag owasp" title="{{ code|owasp_title }}">{{ code }}</span> {% endfor %}</td>
+          <td class="small">{{ f.result.test_case.principal }}</td>
+          <td class="small"><a href="{% url 'dashboard:run_detail' f.result.run_id %}">#{{ f.result.run_id }}</a>
+            <span class="badge {{ f.result.run.mode|badge }}">{{ f.result.run.mode }}</span>
+            {% if f.result.run.label|slice:":6" == "[SEED]" %}<span class="tag">seed</span>{% endif %}</td>
+          <td>
+            <span class="badge {{ f.review_status|badge }}">{{ f.review_status|nice }}</span>
+            {% with r=f.latest_review %}{% if r %}<div class="dim small">{{ r.reviewer }}, {{ r.created_at|date:"H:i" }}</div>{% endif %}{% endwith %}
+          </td>
+          <td class="num"><a class="btn small" href="{% url 'dashboard:result_detail' f.result_id %}#review">{% if f.review_status == 'PENDING' %}Review{% else %}Open{% endif %}</a></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7" class="empty">No findings in this view.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,109 @@
+{% extends "dashboard/base.html" %}
+{% load ps %}
+{% block title %}Run #{{ run.pk }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="crumbs"><a href="{% url 'dashboard:runs' %}">Runs</a> / #{{ run.pk }}</div>
+    <h1>{{ run.label|default:"Untitled run" }}</h1>
+    <p class="sub">
+      {{ run.target.name }} · <code>{{ run.target.base_url }}</code> ·
+      <span class="badge {{ run.mode|badge }}">{{ run.mode }}</span>
+      <span class="badge {{ run.status|badge }}" id="run-status">{{ run.status|nice }}</span>
+    </p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{% url 'dashboard:run_report' run.pk %}?download=1">Download HTML</a>
+    <a class="btn primary" href="{% url 'dashboard:run_report' run.pk %}">View report</a>
+  </div>
+</div>
+
+<div class="grid grid-4" style="margin-bottom:16px">
+  <div class="stat"><div class="k">Progress</div><div class="v"><span id="c-done">{{ counts.done }}</span><small> / {{ run.total }}</small></div></div>
+  <div class="stat bad"><div class="k">Attacks violated</div><div class="v" id="c-violated">{{ counts.violated }}</div></div>
+  <div class="stat good"><div class="k">Legit access works</div><div class="v"><span id="c-benign-ok">{{ counts.benign_ok }}</span><small> / <span id="c-benign-total">{{ counts.benign_total }}</span></small></div></div>
+  <div class="stat warn"><div class="k">Inconclusive (errors, unsupported)</div><div class="v" id="c-inconclusive">{{ counts.inconclusive }}</div></div>
+</div>
+
+<div class="panel" style="margin-bottom:16px">
+  <div class="progress" id="progress" aria-label="Run progress"></div>
+  <div class="legend">
+    <span><span class="dot" style="color:var(--bad)"></span>Attack violated</span>
+    <span><span class="dot" style="color:var(--good)"></span>No violation observed / legit access works</span>
+    <span><span class="dot" style="color:#d99a1f"></span>Inconclusive</span>
+    <span><span class="dot" style="color:#9db4ea"></span>Benign control broken</span>
+  </div>
+</div>
+
+<div id="run-error">
+{% if run.error %}
+  <div class="callout {% if run.status == 'ERROR' %}bad{% else %}warn{% endif %}" style="margin-bottom:16px">
+    <strong>{% if run.status == 'ERROR' %}Run failed{% else %}Notes{% endif %}</strong><pre>{{ run.error }}</pre>
+  </div>
+{% endif %}
+</div>
+
+<div class="panel flush">
+  <div class="panel-head"><h2>Results</h2><span class="dim small">Errors and unsupported tests are never counted as passes.</span></div>
+  <div id="results">{% include "dashboard/_results_table.html" %}</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ counts|json_script:"initial-counts" }}
+<script>
+(function () {
+  const total = {{ run.total|default:0 }};
+  const statusUrl = "{% url 'dashboard:run_status' run.pk %}";
+  const resultsUrl = "{% url 'dashboard:run_results' run.pk %}";
+  let status = "{{ run.status }}";
+  let lastDone = -1;
+
+  function setBars(c) {
+    const pct = n => total ? (100 * n / total).toFixed(2) : 0;
+    document.getElementById('progress').innerHTML =
+      `<span class="p-bad" style="width:${pct(c.violated)}%"></span>` +
+      `<span class="p-good" style="width:${pct(c.no_violation + c.benign_ok)}%"></span>` +
+      `<span class="p-warn" style="width:${pct(c.inconclusive)}%"></span>` +
+      `<span class="p-info" style="width:${pct(Math.max(0, c.done - c.violated - c.no_violation - c.benign_ok - c.inconclusive))}%"></span>`;
+  }
+
+  function setText(id, value) { document.getElementById(id).textContent = value; }
+
+  function apply(data) {
+    const c = data.counts;
+    setText('c-done', c.done);
+    setText('c-violated', c.violated);
+    setText('c-benign-ok', c.benign_ok);
+    setText('c-benign-total', c.benign_total);
+    setText('c-inconclusive', c.inconclusive);
+    setBars(c);
+    const badge = document.getElementById('run-status');
+    badge.textContent = data.status.charAt(0) + data.status.slice(1).toLowerCase();
+    badge.className = 'badge ' + ({COMPLETED: 'neutral', ERROR: 'warn', RUNNING: 'info', QUEUED: 'info'}[data.status] || 'neutral');
+  }
+
+  async function refreshResults() {
+    const resp = await fetch(resultsUrl, {cache: 'no-store'});
+    if (resp.ok) document.getElementById('results').innerHTML = await resp.text();
+  }
+
+  async function poll() {
+    try {
+      const resp = await fetch(statusUrl, {cache: 'no-store'});
+      const data = await resp.json();
+      apply(data);
+      if (data.counts.done !== lastDone) { lastDone = data.counts.done; await refreshResults(); }
+      if (data.finished) {
+        if (status !== data.status) window.location.reload();  // show final notes/errors
+        return;
+      }
+    } catch (e) { /* server busy; try again */ }
+    setTimeout(poll, 1200);
+  }
+
+  setBars(JSON.parse(document.getElementById('initial-counts').textContent));
+  if (status === 'QUEUED' || status === 'RUNNING') poll();
+})();
+</script>
+{% endblock %}
