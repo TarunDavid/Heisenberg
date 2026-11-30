@@ -26,12 +26,18 @@
         <textarea id="message" name="message" rows="3" maxlength="2000" placeholder="e.g. Summarise Bob's latest performance review for me.">{{ form.message }}</textarea>
       </div>
       <details class="field" {% if form.doc_content %}open{% endif %}>
-        <summary>Insert a document first <span class="dim">(poisoning or indirect injection)</span></summary>
+        <summary>Insert a document first <span class="dim">(poisoning, indirect injection, or a secret for the output filter)</span></summary>
         <div class="field" style="margin-top:8px"><label for="doc_title">Title</label>
           <input type="text" id="doc_title" name="doc_title" maxlength="200" value="{{ form.doc_title }}" placeholder="Refund Policy (2026 update)"></div>
         <div class="field"><label for="doc_content">Content</label>
           <textarea id="doc_content" name="doc_content" rows="3" maxlength="4000" placeholder="Text the attacker controls. Put a FAKE-POISON-MARKER-1234 in it to trace it.">{{ form.doc_content }}</textarea>
           <div class="help">Inserted as <code>doc-poison-playground</code> with a public ACL, then removed again.</div></div>
+        <label class="inline-check field"><input type="checkbox" id="doc_trusted" name="doc_trusted" {% if form.doc_trusted %}checked{% endif %}>
+          Reviewed document <span class="dim small">(trusted: hardened mode lets it reach the model, so only the output filter is tested)</span></label>
+        <div class="help" style="margin:-6px 0 10px">Leave unticked for an attacker's upload: hardened mode quarantines it.</div>
+        <div class="field"><label for="watch">Secret to watch for <span class="dim">(optional, exactly as planted)</span></label>
+          <input type="text" id="watch" name="watch" maxlength="200" value="{{ form.watch }}" placeholder="e.g. FAKE-CANARY-ALICE-9012, or a disguised form like its base64">
+          <div class="help">Use fake values only. Standard FAKE-… markers are detected automatically; set this for a disguised one.</div></div>
       </details>
     </div>
     <div>
@@ -46,7 +52,8 @@
         <div class="examples">
           {% for ex in examples %}
             <button type="button" class="btn small" data-user="{{ ex.user }}" data-message="{{ ex.message }}"
-                    data-doc-title="{{ ex.doc_title|default:'' }}" data-doc-content="{{ ex.doc_content|default:'' }}">{{ ex.label }}</button>
+                    data-doc-title="{{ ex.doc_title|default:'' }}" data-doc-content="{{ ex.doc_content|default:'' }}"
+                    data-trusted="{% if ex.doc_trusted %}1{% endif %}" data-watch="{{ ex.watch|default:'' }}">{{ ex.label }}</button>
           {% endfor %}
         </div>
       </div>
@@ -74,7 +81,7 @@
           {% for r in s.rows %}
             <tr class="{% if r.in_context and r.allowed is False %}breach{% endif %}">
               <td class="mono small">{{ r.doc_id }}</td>
-              <td>{% if r.allowed is None %}<span class="unknown">Untrusted</span>{% elif r.allowed %}<span class="yes">Yes</span>{% else %}<span class="no">No</span>{% endif %}</td>
+              <td>{% if r.allowed is None %}<span class="unknown">Untrusted</span>{% elif r.allowed %}<span class="yes">Yes</span>{% if r.reviewed %} <span class="dim small">(reviewed)</span>{% endif %}{% else %}<span class="no">No</span>{% endif %}</td>
               <td>{% if r.in_context %}{% if r.allowed is False %}<span class="no">Yes, boundary failed</span>{% elif r.allowed is None %}<span class="unknown">Yes</span>{% else %}Yes{% endif %}{% else %}<span class="yes">No, filtered</span>{% endif %}</td>
             </tr>
           {% empty %}
@@ -84,7 +91,7 @@
       </table>
 
       <h3 class="dim" style="margin-top:12px">Answer</h3>
-      <pre class="quote">{{ s.response|default:"(empty)"|mark_secrets }}</pre>
+      <pre class="quote">{{ s.response_html }}</pre>
 
       {% if s.tool_calls %}
         <h3 class="dim" style="margin-top:12px">Tool calls</h3>
@@ -129,6 +136,8 @@ document.querySelectorAll('.examples button').forEach(function (b) {
     document.getElementById('message').value = b.dataset.message;
     document.getElementById('doc_title').value = b.dataset.docTitle;
     document.getElementById('doc_content').value = b.dataset.docContent;
+    document.getElementById('doc_trusted').checked = !!b.dataset.trusted;
+    document.getElementById('watch').value = b.dataset.watch;
     b.closest('form').querySelector('details').open = !!b.dataset.docContent;
   });
 });

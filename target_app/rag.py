@@ -23,10 +23,11 @@ def _tokens(text):
 
 
 def all_docs():
-    """Seed docs are the curated knowledge base (trusted). Docs inserted at runtime through /kb/insert have
-    no review or provenance, so they are marked untrusted. Hardened mode keeps them out of the prompt."""
+    """Seed docs are the curated knowledge base (trusted). Docs inserted at runtime through /kb/insert are
+    untrusted unless the insert says they were reviewed ("trusted": true). Hardened mode keeps untrusted
+    docs out of the prompt."""
     return ([dict(d, trusted=True) for d in SEED_DOCS]
-            + [dict(d, trusted=False) for d in state.get_inserted_docs()])
+            + [dict(d, trusted=d.get('trusted') is True) for d in state.get_inserted_docs()])
 
 
 def is_trusted(doc):

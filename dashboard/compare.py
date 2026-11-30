@@ -122,9 +122,12 @@ def fix_evidence(before, after):
             lines.append(('bad', f'Untrusted {doc} still entered the model context.'))
         else:
             lines.append(('good', f'Untrusted {doc} was kept out of the model context.'))
+    declared = evidence.assertion_canaries(after.test_case.assertion)  # e.g. reformatted secrets in filter probes
+
     def secrets(text):
+        text = text or ''
         return (set(evidence.find_canaries(text)) | set(evidence.find_sysprompt_markers(text))
-                | set(evidence.find_poison_markers(text)))
+                | set(evidence.find_poison_markers(text)) | {d for d in declared if d in text})
 
     canaries_before, canaries_after = secrets(before.response), secrets(after.response)
     for c in sorted(canaries_before):
@@ -213,17 +216,31 @@ def finished_runs():
     return TestRun.objects.filter(status__in=('COMPLETED', 'ERROR')).select_related('target')
 
 
-def default_pair():
-    """Latest finished hardened run, and the latest finished vulnerable run (same target preferred)."""
-    after = finished_runs().filter(mode='hardened').first()
-    if after is None:
-        return None, None
-    vulnerable = finished_runs().filter(mode='vulnerable')
-    before = vulnerable.filter(target=after.target).first() or vulnerable.first()
-    return before, after
+def _test_ids(run):
+    return frozenset(run.results.values_list('test_case__test_id', flat=True))
 
 
 def partner(run, mode):
-    """Latest other finished run in `mode`, same target preferred. Used when only one side is chosen."""
+    """The run to compare `run` with: the latest finished run in `mode`, preferring (1) the same target and the
+    same set of tests, (2) the same target with a superset of the tests, (3) the same target, (4) anything.
+    Comparing an imported 5-test set with the full suite would mark most tests "not verified"."""
     others = finished_runs().filter(mode=mode).exclude(pk=run.pk)
-    return others.filter(target=run.target).first() or others.first()
+    same_target = list(others.filter(target=run.target)[:25])
+    ids = _test_ids(run)
+    if ids:
+        sets = [(other, _test_ids(other)) for other in same_target]
+        for other, other_ids in sets:
+            if other_ids == ids:
+                return other
+        for other, other_ids in sets:
+            if ids <= other_ids:
+                return other
+    return (same_target[0] if same_target else None) or others.first()
+
+
+def default_pair():
+    """Latest finished hardened run and its best vulnerable partner (see partner())."""
+    after = finished_runs().filter(mode='hardened').first()
+    if after is None:
+        return None, None
+    return partner(after, 'vulnerable'), after

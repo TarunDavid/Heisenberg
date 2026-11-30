@@ -83,7 +83,9 @@ DATABASES = {
         'ENGINE': 'django.db.backends.sqlite3',
         'NAME': BASE_DIR / 'db.sqlite3',
         # Background test runs write while pages poll: wait for locks, allow concurrent readers.
-        'OPTIONS': {'timeout': 20, 'init_command': 'PRAGMA journal_mode=WAL;'},
+        # IMMEDIATE: a write transaction takes the write lock when it starts, so a second writer waits
+        # (up to `timeout`) instead of failing with "database is locked" when it upgrades a read lock.
+        'OPTIONS': {'timeout': 20, 'init_command': 'PRAGMA journal_mode=WAL;', 'transaction_mode': 'IMMEDIATE'},
     }
 }
 
@@ -138,3 +140,11 @@ LLM_PROVIDER = os.getenv('LLM_PROVIDER', 'mock')
 TESTS_LIBRARY_DIR = BASE_DIR / 'tests_library'
 # Seconds the dashboard waits for the target's /health
 TARGET_HEALTH_TIMEOUT = 5
+
+# Safety: which targets Heisenberg may send attacks to. Loopback (127.0.0.1, ::1, localhost) is always allowed.
+# Anything else must be listed here (comma-separated host names or IPs) -- only apps you own or may test.
+TARGET_ALLOWED_HOSTS = [h.strip().lower() for h in os.getenv('TARGET_ALLOWED_HOSTS', '').split(',') if h.strip()]
+
+# A queued or running test run with no progress for this long, and not running in this process, is treated as
+# interrupted (e.g. the server restarted mid-run) and closed as ERROR, so it cannot block the target forever.
+RUN_STALE_AFTER_SECONDS = int(os.getenv('RUN_STALE_AFTER_SECONDS', '120'))

@@ -45,10 +45,14 @@ jobs:
           python manage.py heisenberg_scan --mode vulnerable --fail-on none
           --sarif reports/heisenberg-vulnerable.sarif --json reports/heisenberg-vulnerable.json
 
+      # Known, tracked findings can be listed with --accept <test id> (reported, not blocking). None today.
       - name: Gate (hardened mode must show no high or critical finding)
         run: >
           python manage.py heisenberg_scan --mode hardened --fail-on high
           --sarif reports/heisenberg-hardened.sarif --json reports/heisenberg-hardened.json
+
+      - name: Output-filter probe (one fake marker in 17 disguises; report only)
+        run: python manage.py probe_output_filter --json reports/heisenberg-output-filter.json || true
 
       - name: Keep the results
         if: always()

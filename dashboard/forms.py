@@ -1,7 +1,7 @@
 from django import forms
 from django.conf import settings
 
-from . import taxonomy
+from . import safety, taxonomy
 from .library import SUITES
 from .models import MODE_CHOICES, ReviewDecision, TargetConfig
 
@@ -21,7 +21,11 @@ class TargetForm(forms.ModelForm):
             self.initial.setdefault('base_url', settings.TARGET_BASE_URL)
 
     def clean_base_url(self):
-        return self.cleaned_data['base_url'].rstrip('/')
+        url = self.cleaned_data['base_url'].rstrip('/')
+        allowed, reason = safety.target_allowed(url)
+        if not allowed:
+            raise forms.ValidationError(reason)
+        return url
 
 
 class RunForm(forms.Form):
@@ -34,7 +38,7 @@ class RunForm(forms.Form):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['target'].queryset = TargetConfig.objects.exclude(name__startswith='[SEED]')
+        self.fields['target'].queryset = safety.usable_targets()
 
 
 class ReviewForm(forms.Form):

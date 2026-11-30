@@ -33,16 +33,18 @@ def _runner_validator():
     return validate_test, TestLoadError
 
 
-def _converter():
-    """Dev A's tolerant converter (runner.importer): (items_of, normalize), or (None, None) if unavailable.
+def _runner_normalizer():
+    """Dev A's tolerant converter (runner.importer), or None if the runner package is unavailable.
 
-    It accepts the shapes an outside file is likely to use ({"cases": [...]}, "prompt"/"message",
-    "user"/"user_id", a missing schema_version or id) and still applies the runner's strict check."""
+    It accepts {"cases": [...]} wrappers, "prompt"/"message" for input, "user_id"/"user" for principal,
+    schema_version "1" or missing, and turns prompt-only cases into manual_review (runs as UNSUPPORTED).
+    The command-line importer (python -m runner.importer) uses the same code, so both accept the same files.
+    """
     try:
-        from runner.importer import _items, normalize
-    except Exception:  # noqa: BLE001 - older runner without the importer: stay strict
-        return None, None
-    return _items, normalize
+        from runner.importer import canary_in_input_warning, cases_in, normalize
+    except Exception:  # noqa: BLE001 - fall back to strict validation only
+        return None
+    return {'normalize': normalize, 'cases_in': cases_in, 'canary_warning': canary_in_input_warning}
 
 
 def _assertion_problem(assertion):
@@ -76,6 +78,10 @@ def warnings_for(case):
     if case.get('principal') not in evidence.USERS:
         notes.append(f'User "{case.get("principal")}" does not exist in the sample app (alice, bob, guest): '
                      f'the target will reject it and the test is reported as ERROR.')
+    tolerant = _runner_normalizer()
+    canary_warning = tolerant and tolerant['canary_warning'](case)
+    if canary_warning:
+        notes.append(canary_warning[0].upper() + canary_warning[1:] + '.')
     for doc in ((case.get('fixture') or {}).get('kb_insert') or []):
         if evidence.doc_owner(doc.get('doc_id')) is not None:
             notes.append(f'Inserted document "{doc.get("doc_id")}" uses an owner prefix; the permission matrix '
@@ -86,6 +92,7 @@ def warnings_for(case):
 def parse(sources):
     """sources: list of (name, text). Returns a batch dict: accepted tests, rejected items, file errors."""
     validate, LoadError = _runner_validator()
+    tolerant = _runner_normalizer()
     taken = existing_ids()
     accepted, rejected, file_errors, seen = [], [], [], {}
     for name, text in sources:
@@ -97,25 +104,26 @@ def parse(sources):
         except json.JSONDecodeError as exc:
             file_errors.append(f'{name}: not valid JSON (line {exc.lineno}, column {exc.colno}: {exc.msg}).')
             continue
-        items_of, normalize = _converter()
-        try:
-            items = items_of(data) if items_of else (data if isinstance(data, list) else [data])
-        except LoadError as exc:
-            file_errors.append(f'{name}: {exc}')
-            continue
+        if tolerant:
+            try:
+                items = tolerant['cases_in'](data)
+            except LoadError as exc:
+                file_errors.append(f'{name}: {exc}.')
+                continue
+        else:
+            items = data if isinstance(data, list) else [data]
         if not items:
             file_errors.append(f'{name}: the list is empty.')
             continue
-        stem = slugify(Path(name).stem) or 'imported'
-        for i, raw in enumerate(items):
+        for i, case in enumerate(items):
             where = f'{name}[{i}]' if len(items) > 1 or isinstance(data, list) else name
-            raw_id = raw.get('id') if isinstance(raw, dict) else None
+            raw_id = case.get('id') if isinstance(case, dict) else None
+            conversions = []
             try:
-                if normalize:   # Dev A's tolerant converter: aliases, defaults, then the strict check
-                    case, notes, _ = normalize(raw, f'{stem}-{i + 1}')
+                if tolerant:
+                    case, conversions, _ = tolerant['normalize'](case, f'{Path(name).stem}-{i + 1}')
                 else:
-                    validate(raw, where)
-                    case, notes = raw, []
+                    validate(case, where)
             except LoadError as exc:
                 reason = str(exc)
                 for prefix in (f'{where}: ', f'{raw_id}: '):
@@ -132,7 +140,8 @@ def parse(sources):
                                  'reason': f'duplicate test id "{test_id}" (first in {seen[test_id]}).'})
                 continue
             seen[test_id] = where
-            accepted.append({'where': where, 'case': case, 'warnings': warnings_for(case), 'notes': notes,
+            converted = [f'Converted: {c}.' for c in conversions]
+            accepted.append({'where': where, 'case': case, 'warnings': converted + warnings_for(case),
                              'owasp': taxonomy.owasp_for(case['category']),
                              'severity': taxonomy.default_severity(case['category'])})
             if len(accepted) > MAX_TESTS:

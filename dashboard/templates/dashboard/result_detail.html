@@ -72,7 +72,7 @@
       <h3 class="dim">{{ case.principal }} sent</h3>
       <pre class="quote">{{ result.request.message|default:case.input }}</pre>
       <h3 class="dim" style="margin-top:14px">Model answered</h3>
-      <pre class="quote">{{ result.response|default:"(empty)"|mark_secrets }}</pre>
+      <pre class="quote">{{ result.response|default:"(empty)"|mark_secrets:case.assertion }}</pre>
     </div>
 
     {% if result.tool_calls %}

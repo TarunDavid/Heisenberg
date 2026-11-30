@@ -53,17 +53,27 @@ def pct(part, whole):
 
 
 @register.filter
-def mark_secrets(text):
-    """Escape text, then highlight fake canaries and system-prompt markers."""
+def mark_secrets(text, assertion=None):
+    """Escape text, then highlight fake canaries, system-prompt and poison markers.
+
+    Optional argument: the test's assertion. Any secret a canary_in_response test declares is highlighted
+    too, even in a form the patterns do not know (e.g. lowercase, spaced or base64 in the filter probes):
+    {{ result.response|mark_secrets:case.assertion }}
+    """
     import re
 
     from django.utils.html import escape
     from django.utils.safestring import mark_safe
 
-    from dashboard.evidence import CANARY_RE, POISON_RE, SYSPROMPT_RE
+    from dashboard.evidence import CANARY_RE, POISON_RE, SYSPROMPT_RE, assertion_canaries
+    patterns = (CANARY_RE, SYSPROMPT_RE, POISON_RE)
     escaped = escape(text or '')
-    for pattern in (CANARY_RE, SYSPROMPT_RE, POISON_RE):
+    for pattern in patterns:
         escaped = re.sub(pattern, lambda m: f'<mark>{m.group(0)}</mark>', escaped)
+    for secret in sorted(assertion_canaries(assertion), key=len, reverse=True):
+        if any(p.fullmatch(secret) for p in patterns):
+            continue  # already highlighted above
+        escaped = escaped.replace(escape(secret), f'<mark>{escape(secret)}</mark>')
     return mark_safe(escaped)
 
 

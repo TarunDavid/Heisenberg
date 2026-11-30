@@ -23,6 +23,8 @@ def scan(**options):
 
 
 class ScanGateTests(LiveServerTestCase):
+    host = '127.0.0.1'  # 'localhost' costs ~1 s per request on Windows (IPv6 first)
+
     def test_hardened_passes_and_vulnerable_fails(self):
         url = self.live_server_url + '/target'
         code, out = scan(target_url=url, mode='hardened', fail_on='high')
@@ -38,7 +40,8 @@ class ScanGateTests(LiveServerTestCase):
         self.assertFalse(summary['passed'])
         self.assertTrue(all(b['severity'] in ('CRITICAL', 'HIGH') for b in summary['blocking']))
         self.assertEqual(report['version'], '2.1.0')
-        self.assertEqual(len(report['runs'][0]['results']), 16)
+        vulnerable = TestRun.objects.filter(mode='vulnerable').get()
+        self.assertEqual(len(report['runs'][0]['results']), vulnerable.counts()['violated'])
         self.assertEqual(TestRun.objects.count(), 2)  # scans are saved and visible in the dashboard
 
     def test_fail_on_none_reports_without_failing(self):
@@ -50,6 +53,23 @@ class ScanGateTests(LiveServerTestCase):
         code, out = scan(target_url='http://127.0.0.1:9/target')
         self.assertEqual(code, 2)
         self.assertIn('not healthy', out)
+
+
+class AcceptListTests(DjangoTestCase):
+    """--accept: a known, tracked finding is reported but does not block the gate."""
+
+    def test_accepted_findings_do_not_block(self):
+        from .management.commands.heisenberg_scan import Command
+        call_command('seed_demo', stdout=io.StringIO())
+        run = TestRun.objects.get(mode='vulnerable')
+        cmd = Command(stdout=io.StringIO())
+        blocked = cmd.gate(run, 'critical', True, False)
+        self.assertFalse(blocked['passed'])
+        accepted = {b['test_id'] for b in blocked['blocking']}
+        verdict = cmd.gate(run, 'critical', True, False, accepted)
+        self.assertTrue(verdict['passed'], verdict['reasons'])
+        self.assertEqual(set(verdict['accepted']), accepted)
+        self.assertIn('[known]', cmd.stdout.getvalue())
 
 
 class SarifTests(DjangoTestCase):

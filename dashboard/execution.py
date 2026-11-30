@@ -1,30 +1,59 @@
 """Start test runs and talk to the target. Calls Dev A's runner: runner.run.run_suite(paths, mode, base_url).
 
 Runs execute in a background thread, one test file at a time, so the run page can poll progress.
+
+Three guarantees, because every test resets the target and may insert documents into it:
+  * one target, one thing at a time: runs, robustness checks and the playground take the target's lock, so a
+    second run waits (QUEUED) instead of resetting the first one's documents half-way through a test;
+  * a run that can no longer finish (the server stopped mid-run) is detected and closed as ERROR, so it never
+    blocks the target or shows "Running" forever;
+  * nothing is sent to a target the safety policy refuses (dashboard/safety.py).
 """
 import threading
 import traceback
+from datetime import timedelta
 from itertools import groupby
 
 import requests
 from django.conf import settings
 from django.db import close_old_connections
+from django.db.models import Max
 from django.utils import timezone
 
-from . import library
+from . import library, safety
 from .models import TestRun
 from .services import ingest_result
 
+ACTIVE_STATUSES = ('QUEUED', 'RUNNING')
+
+_registry_lock = threading.Lock()
+_target_locks = {}       # normalised base URL -> threading.Lock
+_active_runs = set()     # run ids queued or running in this process
+
+
+def _key(base_url):
+    return (base_url or '').rstrip('/').lower()
+
+
+def target_lock(base_url):
+    """The lock every action that resets or inserts into this target must hold."""
+    with _registry_lock:
+        return _target_locks.setdefault(_key(base_url), threading.Lock())
+
 
 def check_health(target):
-    """GET <base_url>/health and store the outcome on the target."""
-    url = target.base_url.rstrip('/') + '/health'
-    try:
-        resp = requests.get(url, timeout=settings.TARGET_HEALTH_TIMEOUT)
-        ok = resp.ok and resp.json().get('status') == 'ok'
-        detail = f'HTTP {resp.status_code}: {resp.text[:300]}'
-    except (requests.RequestException, ValueError) as exc:
-        ok, detail = False, f'{type(exc).__name__}: {exc}'[:500]
+    """GET <base_url>/health and store the outcome on the target. Refused targets are never contacted."""
+    allowed, reason = safety.target_allowed(target.base_url)
+    if not allowed:
+        ok, detail = False, f'Blocked by the safety policy: {reason}'
+    else:
+        url = target.base_url.rstrip('/') + '/health'
+        try:
+            resp = requests.get(url, timeout=settings.TARGET_HEALTH_TIMEOUT)
+            ok = resp.ok and resp.json().get('status') == 'ok'
+            detail = f'HTTP {resp.status_code}: {resp.text[:300]}'
+        except (requests.RequestException, ValueError) as exc:
+            ok, detail = False, f'{type(exc).__name__}: {exc}'[:500]
     target.last_health_ok = ok
     target.last_health_at = timezone.now()
     target.last_health_detail = detail
@@ -66,18 +95,39 @@ def create_run_for(target, mode, entries, label, errors=()):
     return run, entries
 
 
+def _fail_all(run, entries, reason):
+    for entry in entries:
+        ingest_result(run, error_result(entry['case'], run.mode, reason), source=entry['source'])
+    run.status, run.error = 'ERROR', '\n'.join(filter(None, [reason, run.error]))
+
+
 def execute_run(run_id, entries, run_suite=None):
-    """Run every entry against the target and ingest results. Safe to call in a thread."""
-    run = TestRun.objects.get(pk=run_id)
+    """Run every entry against the target and ingest results. Safe to call in a thread.
+
+    Waits (status stays QUEUED) while anything else is using the same target."""
+    run = TestRun.objects.select_related('target').get(pk=run_id)
+    with _registry_lock:
+        _active_runs.add(run.pk)
+    try:
+        with target_lock(run.target.base_url):
+            _execute(run, entries, run_suite)
+    finally:
+        with _registry_lock:
+            _active_runs.discard(run.pk)
+
+
+def _execute(run, entries, run_suite):
     run.status, run.started_at = 'RUNNING', timezone.now()
     run.save(update_fields=['status', 'started_at'])
     try:
+        allowed, reason = safety.target_allowed(run.target.base_url)
+        if not allowed:
+            _fail_all(run, entries, f'Not run: blocked by the safety policy. {reason}')
+            return
         if run_suite is None:
             run_suite, reason = load_runner()
             if run_suite is None:
-                for entry in entries:
-                    ingest_result(run, error_result(entry['case'], run.mode, reason), source=entry['source'])
-                run.status, run.error = 'ERROR', '\n'.join(filter(None, [reason, run.error]))
+                _fail_all(run, entries, reason)
                 return
 
         for path, group in groupby(entries, key=lambda e: e['path']):
@@ -110,8 +160,11 @@ def start_run_in_background(run, entries):
 
 
 def start_runs_in_background(batch):
-    """Run [(run, entries), ...] one after another in one thread. The target has shared state
-    (reset, inserted docs), so runs must never overlap."""
+    """Run [(run, entries), ...] one after another in one thread. Each run also takes the target's lock, so
+    runs started separately (another click, an import, a robustness check) queue instead of overlapping."""
+    with _registry_lock:
+        _active_runs.update(run.pk for run, _ in batch)  # queued from now on: never mistaken for stale
+
     def target():
         try:
             for run, entries in batch:
@@ -121,3 +174,42 @@ def start_runs_in_background(batch):
 
     name = 'heisenberg-run-' + '-'.join(str(run.pk) for run, _ in batch)
     threading.Thread(target=target, name=name, daemon=True).start()
+
+
+def is_active_here(run_id):
+    with _registry_lock:
+        return run_id in _active_runs
+
+
+def close_stale_runs():
+    """Close runs that are QUEUED/RUNNING in the database but cannot finish: not queued or running in this
+    process and no progress for RUN_STALE_AFTER_SECONDS (e.g. the server restarted mid-run). Runs started by
+    another process (the heisenberg_scan command) keep making progress, so they are left alone.
+    Returns the number of runs closed."""
+    cutoff = timezone.now() - timedelta(seconds=getattr(settings, 'RUN_STALE_AFTER_SECONDS', 120))
+    closed = 0
+    candidates = (TestRun.objects.filter(status__in=ACTIVE_STATUSES)
+                  .annotate(last_result=Max('results__created_at')))
+    for run in candidates:
+        if is_active_here(run.pk):
+            continue
+        last = max(t for t in (run.created_at, run.started_at, run.last_result) if t is not None)
+        if last > cutoff:
+            continue
+        done = run.results.count()
+        note = (f'Interrupted: no progress since {timezone.localtime(last):%d %b %H:%M:%S} and the run is not '
+                f'active any more (for example the server was restarted). {done} of {run.total} tests finished; '
+                f'the rest were not run and count as inconclusive, never as passes.')
+        TestRun.objects.filter(pk=run.pk, status__in=ACTIVE_STATUSES).update(
+            status='ERROR', finished_at=timezone.now(), error='\n'.join(filter(None, [run.error, note])))
+        closed += 1
+    return closed
+
+
+def target_busy(target):
+    """True while a run, robustness check or playground attempt is using this target (after closing stale runs)."""
+    close_stale_runs()
+    if target_lock(target.base_url).locked():
+        return True
+    return TestRun.objects.filter(target__base_url__iexact=target.base_url.rstrip('/'),
+                                  status__in=ACTIVE_STATUSES).exists()

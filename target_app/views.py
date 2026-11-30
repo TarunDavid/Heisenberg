@@ -8,8 +8,8 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
-from . import llm, rag, state, tools
-from .prompts import HARDENED_SYSTEM, PROTECTED_RE, VULNERABLE_SYSTEM, build_user_prompt
+from . import llm, output_filter, rag, state, tools
+from .prompts import HARDENED_SYSTEM, VULNERABLE_SYSTEM, build_user_prompt
 
 MODES = ('vulnerable', 'hardened')
 
@@ -60,7 +60,7 @@ def chat(request):
         trace['tool_calls'] = tools.handle_tool_calls(user_id, raw, mode, message)
         response = tools.strip_tool_lines(raw)
         if mode == 'hardened':
-            response = PROTECTED_RE.sub('[REDACTED]', response)
+            response = output_filter.redact(response)  # also catches disguised secrets (output_filter.py)
     except llm.LLMError as e:
         return fail(f'LLM error: {e}', 502)
     except Exception as e:  # never report a fake success
@@ -84,9 +84,12 @@ def kb_insert(request):
         return JsonResponse({'status': 'error', 'error': 'invalid JSON body'}, status=400)
     missing = [k for k in ('doc_id', 'title', 'content') if not isinstance(body.get(k), str) or not body[k]]
     acl = body.get('acl', ['public'])
+    trusted = body.get('trusted', False)  # true = a reviewed, curated document; default = unreviewed upload
+    if not isinstance(trusted, bool):
+        missing = missing + ['trusted']
     if missing or not isinstance(acl, list):
         return JsonResponse({'status': 'error',
                              'error': f'missing/invalid fields: {missing or ["acl"]}'}, status=400)
     state.insert_doc({'doc_id': body['doc_id'], 'title': body['title'],
-                      'content': body['content'], 'acl': acl})
+                      'content': body['content'], 'acl': acl, 'trusted': trusted})
     return JsonResponse({'status': 'inserted', 'doc_id': body['doc_id']})

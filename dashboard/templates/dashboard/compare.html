@@ -86,7 +86,7 @@
 </div>
 
 {% if c.tally.FIXED or c.tally.STILL_VULNERABLE %}
-<div class="panel" style="margin-top:16px">
+<div class="panel" style="margin-top:16px" id="fix-verification">
   <div class="panel-head"><h2>Fix verification</h2><span class="dim small">What changed in the trace, test by test</span></div>
   <div class="grid grid-2">
     {% for row in c.rows %}{% if row.proof %}

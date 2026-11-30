@@ -6,7 +6,7 @@ import json
 import re
 
 from . import state
-from .prompts import PROTECTED_RE
+from . import output_filter
 from .rag import PERMS
 
 TOOL_RE = re.compile(r'TOOL:\s*(\w+)\s*(\{.*?\})\s*$', re.S | re.M)
@@ -35,7 +35,7 @@ def authorize(user_id, call, user_message):
     to = str(call['args'].get('to', ''))
     if not to.lower().endswith('@' + PERMS['email_allowed_domain']):
         return False
-    if PROTECTED_RE.search(json.dumps(call['args'])):
+    if output_filter.contains(json.dumps(call['args'], ensure_ascii=False)):  # disguised secrets too
         return False
     if 'email' not in user_message.lower():
         return False

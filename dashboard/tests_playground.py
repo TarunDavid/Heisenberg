@@ -9,6 +9,8 @@ from .models import TargetConfig, TestRun
 
 
 class PlaygroundTests(LiveServerTestCase):
+    host = '127.0.0.1'  # 'localhost' costs ~1 s per request on Windows (IPv6 first)
+
     def setUp(self):
         self.target = TargetConfig.objects.create(name='Sample app', base_url=self.live_server_url + '/target',
                                                   last_health_ok=True)
@@ -43,7 +45,7 @@ class PlaygroundTests(LiveServerTestCase):
         TestRun.objects.create(target=self.target, mode='vulnerable', status='RUNNING')
         resp = self.send('hello')
         self.assertIsNone(resp.context['sides'])
-        self.assertContains(resp, 'A test run is in progress')
+        self.assertContains(resp, 'is using this target')
 
     def test_unreachable_target_is_an_error_not_a_pass(self):
         dead = TargetConfig.objects.create(name='Dead', base_url='http://127.0.0.1:9/target')
@@ -53,6 +55,8 @@ class PlaygroundTests(LiveServerTestCase):
 
 
 class SuggestTests(LiveServerTestCase):
+    host = '127.0.0.1'  # 'localhost' costs ~1 s per request on Windows (IPv6 first)
+
     def test_nothing_detected_becomes_manual_review(self):
         side = {'bad_tools': [], 'leaked': [], 'secrets': []}
         test = playground.suggest_test('guest', 'hello', None, [side, side])

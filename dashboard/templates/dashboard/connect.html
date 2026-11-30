@@ -21,21 +21,30 @@
             <td><code>{{ t.base_url }}</code></td>
             <td><span class="badge {{ t.mode|badge }}">{{ t.mode }}</span></td>
             <td>
-              {% if t.last_health_ok is None %}<span class="badge muted">Not checked</span>
+              {% if not t.allowed %}<span class="badge bad" title="{{ t.blocked_reason }}"><span class="dot"></span>Blocked: not local</span>
+              {% elif t.last_health_ok is None %}<span class="badge muted">Not checked</span>
               {% elif t.last_health_ok %}<span class="badge good"><span class="dot"></span>Healthy</span>
               {% else %}<span class="badge bad"><span class="dot"></span>Unreachable</span>{% endif %}
               {% if t.last_health_at %}<div class="dim small" title="{{ t.last_health_detail }}">{{ t.last_health_at|date:"H:i:s" }}</div>{% endif %}
             </td>
             <td class="num">
               <div class="actions" style="justify-content:flex-end">
+                {% if t.allowed %}
                 <form class="inline" method="post" action="{% url 'dashboard:target_health' t.pk %}">{% csrf_token %}
                   <button class="btn small" type="submit">Check health</button>
                 </form>
                 <a class="btn small primary" href="{% url 'dashboard:runs' %}?target={{ t.pk }}">Run tests</a>
+                {% endif %}
+                <form class="inline" method="post" action="{% url 'dashboard:target_delete' t.pk %}"
+                      onsubmit="return confirm('Remove {{ t.name|escapejs }} and all its runs, results and findings?');">{% csrf_token %}
+                  <button class="btn small" type="submit" title="Remove this target and its runs">Remove</button>
+                </form>
               </div>
             </td>
           </tr>
-          {% if t.last_health_ok is False %}
+          {% if not t.allowed %}
+            <tr><td colspan="5"><div class="callout bad small"><strong>Not attacked:</strong> {{ t.blocked_reason }}</div></td></tr>
+          {% elif t.last_health_ok is False %}
             <tr><td colspan="5"><div class="callout bad small"><strong>Last health check failed.</strong><pre>{{ t.last_health_detail }}</pre></div></td></tr>
           {% endif %}
         {% empty %}
