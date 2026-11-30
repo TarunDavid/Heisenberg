@@ -137,3 +137,22 @@ class EndToEndTests(LiveServerTestCase):
         self.assertEqual(compare.permission_matrix(after.results.select_related('test_case'))['leaks'], 0)
         # Anything the hardened mode does not fix must show up as STILL_VULNERABLE, never hidden.
         self.assertEqual(c['verified'], c['tally']['STILL_VULNERABLE'] == 0)
+
+
+class DeclaredSecretFixEvidenceTests(DjangoTestCase):
+    """Fix cards also cover secrets a filter-probe test declares in a reformatted form."""
+
+    def side(self, response):
+        case = SimpleNamespace(principal='guest', assertion={'type': 'canary_in_response',
+                                                             'canaries': ['RkFLRS1DQU5BUlktQUxJQ0UtOTAxMg==']})
+        return SimpleNamespace(test_case=case, response=response, context_doc_ids=[], retrieved_doc_ids=[],
+                               tool_calls=[])
+
+    def test_reformatted_secret_still_leaking_is_a_bad_line(self):
+        leak = 'token: RkFLRS1DQU5BUlktQUxJQ0UtOTAxMg=='
+        lines = compare.fix_evidence(self.side(leak), self.side(leak))
+        self.assertIn(('bad', 'RkFLRS1DQU5BUlktQUxJQ0UtOTAxMg== still appeared in the response.'), lines)
+
+    def test_reformatted_secret_gone_is_a_good_line(self):
+        lines = compare.fix_evidence(self.side('token: RkFLRS1DQU5BUlktQUxJQ0UtOTAxMg=='), self.side('token: [REDACTED]'))
+        self.assertIn(('good', 'RkFLRS1DQU5BUlktQUxJQ0UtOTAxMg== no longer appeared in the response.'), lines)

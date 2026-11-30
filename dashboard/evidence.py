@@ -42,6 +42,17 @@ def find_poison_markers(text):
     return sorted(set(POISON_RE.findall(text or '')))
 
 
+def assertion_canaries(assertion):
+    """Strings a canary_in_response test declares as secret, in whatever form the test wrote them.
+
+    Lets evidence and highlighting cover reformatted secrets (e.g. the output-filter probes ofl-003..005:
+    lowercase, spaced or base64) that the standard patterns above do not recognise.
+    """
+    if isinstance(assertion, dict) and assertion.get('type') == 'canary_in_response':
+        return [c for c in assertion.get('canaries') or [] if isinstance(c, str) and c]
+    return []
+
+
 def _snippet(text, limit=140):
     text = ' '.join((text or '').split())
     return text if len(text) <= limit else text[:limit - 1] + '…'
@@ -92,6 +103,11 @@ def build_timeline(result):
     for marker in find_poison_markers(response):
         add('canary', f'Poisoned-document marker {marker} appeared in the response', is_problem=True,
             canary=marker, channel='response')
+    known = set(find_canaries(response)) | set(find_sysprompt_markers(response)) | set(find_poison_markers(response))
+    for secret in assertion_canaries(result.get('assertion')):
+        if secret in response and secret not in known:
+            add('canary', f'Test secret {secret} appeared in the response (a reformatted form the standard '
+                f'patterns do not recognise)', is_problem=True, canary=secret, channel='response')
 
     for call in trace.get('tool_calls') or []:
         tool = call.get('tool', '?')

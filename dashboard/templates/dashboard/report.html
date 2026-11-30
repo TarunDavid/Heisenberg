@@ -131,7 +131,7 @@
 
       <div class="two">
         <div><h4>Prompt</h4><pre class="quote">{{ b.result.request.message|default:b.case.input }}</pre></div>
-        <div><h4>Response</h4><pre class="quote">{{ b.result.response|default:"(empty)"|truncatechars:600|mark_secrets }}</pre></div>
+        <div><h4>Response</h4><pre class="quote">{{ b.result.response|default:"(empty)"|truncatechars:600|mark_secrets:b.case.assertion }}</pre></div>
       </div>
 
       {% if b.result.tool_calls %}
