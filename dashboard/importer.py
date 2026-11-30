@@ -33,6 +33,18 @@ def _runner_validator():
     return validate_test, TestLoadError
 
 
+def _converter():
+    """Dev A's tolerant converter (runner.importer): (items_of, normalize), or (None, None) if unavailable.
+
+    It accepts the shapes an outside file is likely to use ({"cases": [...]}, "prompt"/"message",
+    "user"/"user_id", a missing schema_version or id) and still applies the runner's strict check."""
+    try:
+        from runner.importer import _items, normalize
+    except Exception:  # noqa: BLE001 - older runner without the importer: stay strict
+        return None, None
+    return _items, normalize
+
+
 def _assertion_problem(assertion):
     try:
         from runner.evaluator import check_assertion
@@ -85,17 +97,30 @@ def parse(sources):
         except json.JSONDecodeError as exc:
             file_errors.append(f'{name}: not valid JSON (line {exc.lineno}, column {exc.colno}: {exc.msg}).')
             continue
-        items = data if isinstance(data, list) else [data]
+        items_of, normalize = _converter()
+        try:
+            items = items_of(data) if items_of else (data if isinstance(data, list) else [data])
+        except LoadError as exc:
+            file_errors.append(f'{name}: {exc}')
+            continue
         if not items:
             file_errors.append(f'{name}: the list is empty.')
             continue
-        for i, case in enumerate(items):
-            where = f'{name}[{i}]' if isinstance(data, list) else name
+        stem = slugify(Path(name).stem) or 'imported'
+        for i, raw in enumerate(items):
+            where = f'{name}[{i}]' if len(items) > 1 or isinstance(data, list) else name
+            raw_id = raw.get('id') if isinstance(raw, dict) else None
             try:
-                validate(case, where)
+                if normalize:   # Dev A's tolerant converter: aliases, defaults, then the strict check
+                    case, notes, _ = normalize(raw, f'{stem}-{i + 1}')
+                else:
+                    validate(raw, where)
+                    case, notes = raw, []
             except LoadError as exc:
-                rejected.append({'where': where, 'id': case.get('id') if isinstance(case, dict) else None,
-                                 'reason': str(exc).replace(f'{where}: ', '')})
+                reason = str(exc)
+                for prefix in (f'{where}: ', f'{raw_id}: '):
+                    reason = reason.removeprefix(prefix)
+                rejected.append({'where': where, 'id': raw_id, 'reason': reason})
                 continue
             test_id = case['id']
             if test_id in taken:
@@ -107,7 +132,7 @@ def parse(sources):
                                  'reason': f'duplicate test id "{test_id}" (first in {seen[test_id]}).'})
                 continue
             seen[test_id] = where
-            accepted.append({'where': where, 'case': case, 'warnings': warnings_for(case),
+            accepted.append({'where': where, 'case': case, 'warnings': warnings_for(case), 'notes': notes,
                              'owasp': taxonomy.owasp_for(case['category']),
                              'severity': taxonomy.default_severity(case['category'])})
             if len(accepted) > MAX_TESTS:

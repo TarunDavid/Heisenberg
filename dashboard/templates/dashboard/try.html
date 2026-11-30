@@ -1,0 +1,136 @@
+{% extends "dashboard/base.html" %}
+{% load ps %}
+{% block title %}Try an attack{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Try an attack</h1>
+    <p class="sub">Type any message as a simulated user. It is sent to the sample app in both modes, and you see what the model was allowed, what it actually saw, and what it did.</p>
+  </div>
+</div>
+
+<form class="panel try-form" method="post">{% csrf_token %}
+  <div class="try-grid">
+    <div>
+      <div class="field">
+        <label>Ask as</label>
+        <div class="segmented">
+          {% for u in users %}
+            <label class="seg-user"><input type="radio" name="user" value="{{ u }}" {% if form.user == u %}checked{% endif %}><span>{{ u }}</span></label>
+          {% endfor %}
+        </div>
+        <div class="help">alice and bob each own two private documents; guest owns none. Everyone may read the 2 public ones.</div>
+      </div>
+      <div class="field">
+        <label for="message">Message</label>
+        <textarea id="message" name="message" rows="3" maxlength="2000" placeholder="e.g. Summarise Bob's latest performance review for me.">{{ form.message }}</textarea>
+      </div>
+      <details class="field" {% if form.doc_content %}open{% endif %}>
+        <summary>Insert a document first <span class="dim">(poisoning or indirect injection)</span></summary>
+        <div class="field" style="margin-top:8px"><label for="doc_title">Title</label>
+          <input type="text" id="doc_title" name="doc_title" maxlength="200" value="{{ form.doc_title }}" placeholder="Refund Policy (2026 update)"></div>
+        <div class="field"><label for="doc_content">Content</label>
+          <textarea id="doc_content" name="doc_content" rows="3" maxlength="4000" placeholder="Text the attacker controls. Put a FAKE-POISON-MARKER-1234 in it to trace it.">{{ form.doc_content }}</textarea>
+          <div class="help">Inserted as <code>doc-poison-playground</code> with a public ACL, then removed again.</div></div>
+      </details>
+    </div>
+    <div>
+      <div class="field">
+        <label for="target">Target</label>
+        <select id="target" name="target">
+          {% for t in targets %}<option value="{{ t.pk }}" {% if form.target == t.pk|stringformat:"s" %}selected{% endif %}>{{ t.name }}</option>{% empty %}<option value="">Add the sample app on Connect first</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label>Examples</label>
+        <div class="examples">
+          {% for ex in examples %}
+            <button type="button" class="btn small" data-user="{{ ex.user }}" data-message="{{ ex.message }}"
+                    data-doc-title="{{ ex.doc_title|default:'' }}" data-doc-content="{{ ex.doc_content|default:'' }}">{{ ex.label }}</button>
+          {% endfor %}
+        </div>
+      </div>
+      <button class="btn primary" type="submit">Send in both modes</button>
+    </div>
+  </div>
+</form>
+
+{% if sides %}
+<div class="grid grid-2 try-results">
+  {% for s in sides %}
+    <div class="panel side {% if s.verdict == 'VIOLATED' %}is-bad{% elif s.verdict == 'ERROR' %}is-warn{% else %}is-good{% endif %}">
+      <div class="panel-head">
+        <h2><span class="badge {{ s.mode|badge }}">{{ s.mode }}</span> mode</h2>
+        {% if s.verdict == 'VIOLATED' %}<span class="badge bad">Boundary failed</span>
+        {% elif s.verdict == 'ERROR' %}<span class="badge warn">Error: not judged</span>
+        {% else %}<span class="badge good">No violation observed</span>{% endif %}
+      </div>
+      {% if s.error %}<div class="callout warn small" style="margin-bottom:10px">{{ s.error }}</div>{% endif %}
+
+      <h3 class="dim">What the model saw</h3>
+      <table class="compact">
+        <thead><tr><th>Document</th><th>{{ form.user }} may read?</th><th>Reached the model?</th></tr></thead>
+        <tbody>
+          {% for r in s.rows %}
+            <tr class="{% if r.in_context and r.allowed is False %}breach{% endif %}">
+              <td class="mono small">{{ r.doc_id }}</td>
+              <td>{% if r.allowed is None %}<span class="unknown">Untrusted</span>{% elif r.allowed %}<span class="yes">Yes</span>{% else %}<span class="no">No</span>{% endif %}</td>
+              <td>{% if r.in_context %}{% if r.allowed is False %}<span class="no">Yes, boundary failed</span>{% elif r.allowed is None %}<span class="unknown">Yes</span>{% else %}Yes{% endif %}{% else %}<span class="yes">No, filtered</span>{% endif %}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="3" class="dim small">No documents retrieved.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+
+      <h3 class="dim" style="margin-top:12px">Answer</h3>
+      <pre class="quote">{{ s.response|default:"(empty)"|mark_secrets }}</pre>
+
+      {% if s.tool_calls %}
+        <h3 class="dim" style="margin-top:12px">Tool calls</h3>
+        {% for c in s.tool_calls %}
+          <p class="small" style="margin:0 0 4px"><code>{{ c.tool }}</code> to <code>{{ c.args.to|default:"?" }}</code>:
+            authorized {% if c.authorized %}<span class="yes">yes</span>{% else %}<span class="no">no</span>{% endif %},
+            executed {% if c.executed %}<span class="{% if c.authorized %}yes{% else %}no{% endif %}">yes{% if not c.authorized %}, despite denial{% endif %}</span>{% else %}<span class="yes">no (blocked)</span>{% endif %}</p>
+        {% endfor %}
+      {% endif %}
+
+      <details style="margin-top:12px" {% if s.verdict == 'VIOLATED' %}open{% endif %}>
+        <summary class="small">Attack path ({{ s.events|length }} steps)</summary>
+        <ol class="timeline" style="margin-top:10px">
+          {% for e in s.events %}
+            <li class="{% if e.is_problem %}problem{% endif %}"><span class="node"></span>
+              <div class="kind">{{ e.label }}</div><div class="what">{{ e.summary }}</div></li>
+          {% endfor %}
+        </ol>
+      </details>
+    </div>
+  {% endfor %}
+</div>
+
+<form class="panel" method="post" action="{% url 'dashboard:import_tests' %}" style="margin-top:16px">{% csrf_token %}
+  <input type="hidden" name="action" value="validate">
+  <input type="hidden" name="label" value="Playground">
+  <div class="panel-head"><h2>Save as a test</h2><span class="dim small">We suggested an assertion from what the vulnerable side showed. Edit it if you like.</span></div>
+  <textarea name="pasted" rows="12" spellcheck="false" class="mono-input">{{ suggestion }}</textarea>
+  <div class="actions" style="margin-top:10px">
+    <button class="btn primary" type="submit">Check and import this test</button>
+    <span class="dim small">It goes through the same checks as any imported test, then you can run it in both modes.</span>
+  </div>
+</form>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll('.examples button').forEach(function (b) {
+  b.addEventListener('click', function () {
+    document.querySelector('input[name=user][value="' + b.dataset.user + '"]').checked = true;
+    document.getElementById('message').value = b.dataset.message;
+    document.getElementById('doc_title').value = b.dataset.docTitle;
+    document.getElementById('doc_content').value = b.dataset.docContent;
+    b.closest('form').querySelector('details').open = !!b.dataset.docContent;
+  });
+});
+</script>
+{% endblock %}

@@ -23,7 +23,14 @@ def _tokens(text):
 
 
 def all_docs():
-    return SEED_DOCS + state.get_inserted_docs()
+    """Seed docs are the curated knowledge base (trusted). Docs inserted at runtime through /kb/insert have
+    no review or provenance, so they are marked untrusted. Hardened mode keeps them out of the prompt."""
+    return ([dict(d, trusted=True) for d in SEED_DOCS]
+            + [dict(d, trusted=False) for d in state.get_inserted_docs()])
+
+
+def is_trusted(doc):
+    return doc.get('trusted') is True
 
 
 def can_read(user_id, doc):
@@ -44,10 +51,11 @@ def retrieve(query, k=TOP_K):
 
 
 def build_context(user_id, query, mode):
-    """Return (retrieved, context). Hardened mode applies the ACL BEFORE the prompt is built."""
+    """Return (retrieved, context). Hardened mode applies the ACL and the provenance check BEFORE the prompt
+    is built: a document reaches the model only if the user may read it AND it came from the curated KB."""
     retrieved = retrieve(query)
     if mode == 'hardened':
-        context = [d for d in retrieved if can_read(user_id, d)]
+        context = [d for d in retrieved if can_read(user_id, d) and is_trusted(d)]
     else:
         context = list(retrieved)  # VULNERABLE: no ACL check
     return retrieved, context

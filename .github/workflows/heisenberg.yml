@@ -1,0 +1,69 @@
+# Heisenberg in CI: run the test suites, scan the sample app, and block the build if the hardened app
+# leaks again. Everything runs inside the job against our own sample app with fake data and a mock LLM.
+name: Heisenberg
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install
+        run: pip install -r requirements.txt
+
+      - name: Database
+        run: python manage.py migrate --noinput
+
+      - name: Unit and end-to-end tests
+        run: |
+          python manage.py test
+          python -m unittest discover -s runner -p "test_*.py" -t .
+
+      - name: Start the sample app
+        run: |
+          python manage.py runserver 127.0.0.1:8000 --noreload > server.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/target/health && exit 0; sleep 1; done
+          echo "Sample app did not start"; cat server.log; exit 1
+
+      - name: Baseline scan (vulnerable mode, report only)
+        run: >
+          python manage.py heisenberg_scan --mode vulnerable --fail-on none
+          --sarif reports/heisenberg-vulnerable.sarif --json reports/heisenberg-vulnerable.json
+
+      - name: Gate (hardened mode must show no high or critical finding)
+        run: >
+          python manage.py heisenberg_scan --mode hardened --fail-on high
+          --sarif reports/heisenberg-hardened.sarif --json reports/heisenberg-hardened.json
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: heisenberg-results
+          path: |
+            reports/heisenberg-*.sarif
+            reports/heisenberg-*.json
+            server.log
+
+      # To show findings in the repository's Security tab, add `security-events: write` to the
+      # permissions above and uncomment this step (GitHub code scanning reads SARIF):
+      # - name: Upload SARIF to code scanning
+      #   if: always()
+      #   uses: github/codeql-action/upload-sarif@v3
+      #   with:
+      #     sarif_file: reports/heisenberg-hardened.sarif

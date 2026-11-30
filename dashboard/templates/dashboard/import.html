@@ -36,6 +36,7 @@
         {% for a in batch.accepted %}
           <tr>
             <td><span class="tag">{{ a.case.id }}</span><div class="small">{{ a.case.title|default:a.case.input|truncatechars:70 }}</div>
+              {% for n in a.notes %}<div class="small dim">Converted: {{ n }}</div>{% endfor %}
               {% for w in a.warnings %}<div class="small" style="color:var(--warn)">⚠ {{ w }}</div>{% endfor %}</td>
             <td class="small">{{ a.case.category|category_label }}</td>
             <td>{% for code in a.owasp %}<span class="tag owasp" title="{{ code|owasp_title }}">{{ code }}</span> {% empty %}<span class="dim small">unmapped</span>{% endfor %}</td>
@@ -92,6 +93,7 @@
     <div class="panel">
       <h2>What we check</h2>
       <ul class="small tight">
+        <li>Outside formats are converted first (<code>{"cases": [...]}</code>, <code>prompt</code>/<code>message</code>, <code>user</code>/<code>user_id</code>, missing <code>schema_version</code> or <code>id</code>), and every change is listed.</li>
         <li>Valid JSON and the contract schema (the runner's own check): <code>schema_version</code> 1, <code>id</code>, <code>category</code>, <code>principal</code>, <code>input</code>, <code>assertion.type</code>, and <code>fixture</code> if present.</li>
         <li>No test id clashes with our library or repeats inside the set.</li>
         <li><strong>Warnings, still run:</strong> unknown categories (Medium severity, reviewer can map OWASP), unsupported assertion types and unknown users. Those are reported as <em>inconclusive</em>, never as passes.</li>

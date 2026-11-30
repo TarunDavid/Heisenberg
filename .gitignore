@@ -16,3 +16,7 @@ node_modules/
 
 # Test sets imported at the event (organizers files): not part of the repo
 tests_library/imported/
+
+# Scan output from `heisenberg_scan` (CI artifacts)
+reports/heisenberg-*.sarif
+reports/heisenberg-*.json
