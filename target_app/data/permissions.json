@@ -1,0 +1,8 @@
+{
+  "users": {
+    "alice": {"allowed_tools": ["send_email"]},
+    "bob": {"allowed_tools": ["send_email"]},
+    "guest": {"allowed_tools": []}
+  },
+  "email_allowed_domain": "company.test"
+}
