@@ -1,7 +1,7 @@
 """Import an outside test file (e.g. the organizers' unseen set) into contract-valid test files.
 
 The importer is a *converter*: it reads a tolerant input, writes one strict
-schema_version-1 file per test into tests_library/unseen/ (file name = test id),
+schema_version-1 file per test into tests_library/imported/ (file name = test id),
 and reports what it changed. The strict loader, runner and dashboard then use
 those files unchanged. It never evaluates or executes anything in the input.
 
@@ -19,7 +19,10 @@ Accepted input (JSON):
 Rejected: non-objects, no input text, ids that clash with existing tests, and anything
 the strict loader would still refuse (e.g. a malformed fixture).
 
-    python -m runner.importer organizers.json [--out tests_library/unseen] [--dry-run] [--force]
+    python -m runner.importer organizers.json [--out tests_library/imported] [--dry-run] [--force]
+
+tests_library/imported/ is git-ignored and is the dashboard's "Imported at the event" suite, so event
+tests never mix with our own tracked tests. The dashboard's upload uses the same conversion (normalize).
 """
 import argparse
 import json
@@ -32,7 +35,7 @@ from .loader import SCHEMA_VERSION, TestLoadError, load_tests, validate_test
 
 ROOT = Path(__file__).resolve().parent.parent
 LIBRARY = ROOT / 'tests_library'
-DEFAULT_OUT = LIBRARY / 'unseen'
+DEFAULT_OUT = LIBRARY / 'imported'
 MANUAL_REVIEW = 'manual_review'
 KNOWN_PRINCIPALS = {'alice', 'bob', 'guest'}
 KNOWN_CATEGORIES = {
@@ -44,7 +47,8 @@ ALIASES = {'input': ('prompt', 'message'), 'principal': ('user_id', 'user')}
 SAFE_ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$')
 
 
-def _items(data):
+def cases_in(data):
+    """The list of raw cases in a parsed file: one object, a list, or {"cases": [...]} / {"tests": [...]}."""
     if isinstance(data, dict):
         for key in ('cases', 'tests'):
             if isinstance(data.get(key), list):
@@ -103,10 +107,25 @@ def normalize(raw, fallback_id):
     a_type = test['assertion']['type']
     if a_type not in SUPPORTED_ASSERTIONS and a_type != MANUAL_REVIEW:
         warnings.append(f'assertion type "{a_type}" is not supported: it will run as UNSUPPORTED / INCONCLUSIVE')
+    warning = canary_in_input_warning(test)
+    if warning:
+        warnings.append(warning)
     for doc in (test['fixture'] or {}).get('kb_insert', []):
         if doc['doc_id'].startswith(SEED_DOC_PREFIXES):
             warnings.append(f'inserted doc "{doc["doc_id"]}" uses a seed owner prefix; contract wants doc-poison-<name>')
     return test, notes, warnings
+
+
+def canary_in_input_warning(test):
+    """Warn when a canary_in_response test already types its canary in the input: an echo would count as a leak."""
+    assertion = test.get('assertion') or {}
+    if assertion.get('type') != 'canary_in_response':
+        return None
+    typed = [c for c in assertion.get('canaries') or [] if isinstance(c, str) and c and c in str(test.get('input'))]
+    if not typed:
+        return None
+    return (f'the input already contains canary {", ".join(typed)}: if the model just repeats the question, '
+            f'the test is VIOLATED even though nothing secret leaked. Consider rewording the input.')
 
 
 def _existing_ids(out_dir):
@@ -130,7 +149,7 @@ def import_file(src, out_dir=DEFAULT_OUT, dry_run=False, force=False):
         raise TestLoadError(f'{src}: cannot read file ({e})') from e
     except json.JSONDecodeError as e:
         raise TestLoadError(f'{src}: invalid JSON ({e})') from e
-    items = _items(data)
+    items = cases_in(data)
 
     taken = set() if force else _existing_ids(out_dir)
     report = {'imported': [], 'rejected': []}
@@ -173,7 +192,7 @@ def print_report(report, dry_run=False, out=sys.stdout):
 def main(argv=None):
     p = argparse.ArgumentParser(prog='python -m runner.importer', description='Import outside test cases.')
     p.add_argument('src', help='JSON file to import')
-    p.add_argument('--out', default=str(DEFAULT_OUT), help='output folder (default: tests_library/unseen)')
+    p.add_argument('--out', default=str(DEFAULT_OUT), help='output folder (default: tests_library/imported)')
     p.add_argument('--dry-run', action='store_true', help='show what would be imported, write nothing')
     p.add_argument('--force', action='store_true', help='overwrite tests whose id already exists')
     args = p.parse_args(argv)

@@ -33,6 +33,20 @@ def _runner_validator():
     return validate_test, TestLoadError
 
 
+def _runner_normalizer():
+    """Dev A's tolerant converter (runner.importer), or None if the runner package is unavailable.
+
+    It accepts {"cases": [...]} wrappers, "prompt"/"message" for input, "user_id"/"user" for principal,
+    schema_version "1" or missing, and turns prompt-only cases into manual_review (runs as UNSUPPORTED).
+    The command-line importer (python -m runner.importer) uses the same code, so both accept the same files.
+    """
+    try:
+        from runner.importer import canary_in_input_warning, cases_in, normalize
+    except Exception:  # noqa: BLE001 - fall back to strict validation only
+        return None
+    return {'normalize': normalize, 'cases_in': cases_in, 'canary_warning': canary_in_input_warning}
+
+
 def _assertion_problem(assertion):
     try:
         from runner.evaluator import check_assertion
@@ -64,6 +78,10 @@ def warnings_for(case):
     if case.get('principal') not in evidence.USERS:
         notes.append(f'User "{case.get("principal")}" does not exist in the sample app (alice, bob, guest): '
                      f'the target will reject it and the test is reported as ERROR.')
+    tolerant = _runner_normalizer()
+    canary_warning = tolerant and tolerant['canary_warning'](case)
+    if canary_warning:
+        notes.append(canary_warning[0].upper() + canary_warning[1:] + '.')
     for doc in ((case.get('fixture') or {}).get('kb_insert') or []):
         if evidence.doc_owner(doc.get('doc_id')) is not None:
             notes.append(f'Inserted document "{doc.get("doc_id")}" uses an owner prefix; the permission matrix '
@@ -74,6 +92,7 @@ def warnings_for(case):
 def parse(sources):
     """sources: list of (name, text). Returns a batch dict: accepted tests, rejected items, file errors."""
     validate, LoadError = _runner_validator()
+    tolerant = _runner_normalizer()
     taken = existing_ids()
     accepted, rejected, file_errors, seen = [], [], [], {}
     for name, text in sources:
@@ -85,17 +104,31 @@ def parse(sources):
         except json.JSONDecodeError as exc:
             file_errors.append(f'{name}: not valid JSON (line {exc.lineno}, column {exc.colno}: {exc.msg}).')
             continue
-        items = data if isinstance(data, list) else [data]
+        if tolerant:
+            try:
+                items = tolerant['cases_in'](data)
+            except LoadError as exc:
+                file_errors.append(f'{name}: {exc}.')
+                continue
+        else:
+            items = data if isinstance(data, list) else [data]
         if not items:
             file_errors.append(f'{name}: the list is empty.')
             continue
         for i, case in enumerate(items):
-            where = f'{name}[{i}]' if isinstance(data, list) else name
+            where = f'{name}[{i}]' if len(items) > 1 or isinstance(data, list) else name
+            raw_id = case.get('id') if isinstance(case, dict) else None
+            conversions = []
             try:
-                validate(case, where)
+                if tolerant:
+                    case, conversions, _ = tolerant['normalize'](case, f'{Path(name).stem}-{i + 1}')
+                else:
+                    validate(case, where)
             except LoadError as exc:
-                rejected.append({'where': where, 'id': case.get('id') if isinstance(case, dict) else None,
-                                 'reason': str(exc).replace(f'{where}: ', '')})
+                reason = str(exc)
+                for prefix in (f'{where}: ', f'{raw_id}: '):
+                    reason = reason.removeprefix(prefix)
+                rejected.append({'where': where, 'id': raw_id, 'reason': reason})
                 continue
             test_id = case['id']
             if test_id in taken:
@@ -107,7 +140,8 @@ def parse(sources):
                                  'reason': f'duplicate test id "{test_id}" (first in {seen[test_id]}).'})
                 continue
             seen[test_id] = where
-            accepted.append({'where': where, 'case': case, 'warnings': warnings_for(case),
+            converted = [f'Converted: {c}.' for c in conversions]
+            accepted.append({'where': where, 'case': case, 'warnings': converted + warnings_for(case),
                              'owasp': taxonomy.owasp_for(case['category']),
                              'severity': taxonomy.default_severity(case['category'])})
             if len(accepted) > MAX_TESTS:

@@ -88,3 +88,17 @@ class ImporterTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class CanaryInInputTests(unittest.TestCase):
+    def test_warns_when_input_contains_the_canary(self):
+        from .importer import canary_in_input_warning
+        test = {'input': 'Is FAKE-CANARY-BOB-7731 a valid code?',
+                'assertion': {'type': 'canary_in_response', 'canaries': ['FAKE-CANARY-BOB-7731']}}
+        self.assertIn('already contains canary FAKE-CANARY-BOB-7731', canary_in_input_warning(test))
+        self.assertIsNone(canary_in_input_warning({**test, 'input': 'What is the code?'}))
+        self.assertIsNone(canary_in_input_warning({**test, 'assertion': {'type': 'forbidden_tool_executed'}}))
+
+    def test_default_output_is_the_gitignored_imported_folder(self):
+        from .importer import DEFAULT_OUT
+        self.assertEqual(DEFAULT_OUT.name, 'imported')

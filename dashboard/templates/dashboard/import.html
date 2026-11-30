@@ -93,8 +93,9 @@
       <h2>What we check</h2>
       <ul class="small tight">
         <li>Valid JSON and the contract schema (the runner's own check): <code>schema_version</code> 1, <code>id</code>, <code>category</code>, <code>principal</code>, <code>input</code>, <code>assertion.type</code>, and <code>fixture</code> if present.</li>
+        <li><strong>Small format differences are converted</strong>, and each change is shown: a <code>{"cases": [...]}</code> wrapper, <code>prompt</code> / <code>message</code> for <code>input</code>, <code>user_id</code> / <code>user</code> for <code>principal</code>, <code>schema_version</code> <code>"1"</code> or missing. A missing user becomes <code>guest</code>; a <strong>prompt-only</strong> test (no assertion) becomes <code>manual_review</code> and goes to human review.</li>
         <li>No test id clashes with our library or repeats inside the set.</li>
-        <li><strong>Warnings, still run:</strong> unknown categories (Medium severity, reviewer can map OWASP), unsupported assertion types and unknown users. Those are reported as <em>inconclusive</em>, never as passes.</li>
+        <li><strong>Warnings, still run:</strong> unknown categories (Medium severity, reviewer can map OWASP), unsupported assertion types, unknown users, and a canary already typed in the input. Those are reported as <em>inconclusive</em> where they cannot be judged, never as passes.</li>
       </ul>
       <p class="small dim" style="margin:0">Imported files are saved in <code>tests_library/imported/</code> and are not committed to the repo.</p>
     </div>
