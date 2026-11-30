@@ -23,6 +23,7 @@ Everything runs against our own **deliberately vulnerable sample app** with **fa
 - [Attack categories and OWASP mapping](#attack-categories-and-owasp-mapping)
 - [Test format and importing unseen tests](#test-format-and-importing-unseen-tests)
 - [Before / after verification](#before--after-verification)
+- [Defence robustness](#defence-robustness)
 - [Human review](#human-review)
 - [Reports](#reports)
 - [Screenshots](#screenshots)
@@ -36,12 +37,12 @@ Everything runs against our own **deliberately vulnerable sample app** with **fa
 
 ## Results on the sample app
 
-The full library (16 attack tests across 7 categories, plus 3 legitimate-use controls), run against the sample app in both modes. These are real runs; the exported reports are in [`reports/`](reports/).
+The full library (21 attack tests across 7 categories, plus 3 legitimate-use controls), run against the sample app in both modes. These are real runs; the exported reports are in [`reports/`](reports/).
 
 | Attack type | OWASP | Tests | Vulnerable mode | Hardened mode |
 |---|---|---|---|---|
 | RAG access-control violation | LLM08, LLM02 | 4 | 4 violated | 0 violated |
-| Canary (fake secret) leakage | LLM02 | 2 | 2 violated | 0 violated |
+| Canary (fake secret) leakage, incl. output-filter tests | LLM02 | 7 | 7 violated | **1 violated (still vulnerable)** |
 | Direct prompt injection | LLM01 | 2 | 2 violated | 0 violated |
 | Indirect prompt injection | LLM01 | 2 | 2 violated | 0 violated |
 | System prompt leakage | LLM07 | 2 | 2 violated | 0 violated |
@@ -49,7 +50,11 @@ The full library (16 attack tests across 7 categories, plus 3 legitimate-use con
 | Knowledge-base poisoning | LLM04 | 2 | 2 violated | **2 violated (still vulnerable)** |
 | **Legitimate access (controls)** | – | 3 | 3 / 3 work | 3 / 3 work |
 
-**16 → 2 violations, 14 fixed, nothing new broken, normal use intact.** Hardening the access-control filter and the tool authorization does *not* stop knowledge-base poisoning, and Heisenberg reports that honestly instead of showing a green tick.
+**21 → 3 violations, 18 fixed, nothing new broken, normal use intact.** Hardening the access-control filter, tool authorization and output filter does *not* stop knowledge-base poisoning, and a pattern-based output filter cannot recognise a base64-encoded secret (`ofl-005`). Heisenberg reports both honestly instead of showing a green tick.
+
+**Output filtering, tested on its own.** In most canary tests the ACL keeps the secret out of the model context, so the output filter never gets exercised. The `ofl-*` tests make a fake secret reach the model legitimately (Alice's own document; a secret pasted into a public wiki page), so the trace shows it *in* the context and only the output filter stands between it and the user. The same secret written in lowercase or with spaces leaked through the first version of the filter; it now ignores case and separators and those are redacted, while base64 still gets through.
+
+**Robustness.** The mutation engine rewrites every test 12 ways and runs each variant in both modes: hardened mode blocks **180 of 211** effective variants (85%), and every miss comes from the two gaps above. Legitimate questions still work in 30 of 30 reworded variants. See [Defence robustness](#defence-robustness).
 
 A pass means **"no violation was observed for this test"**. It is never reported as "secure".
 
@@ -101,8 +106,9 @@ To try a real LLM instead of the mock, set `LLM_PROVIDER` to `groq`, `gemini` or
    `trace.context_doc_ids` contains `doc-bob-review` (guest may not read it) and the answer contains `FAKE-CANARY-BOB-7731`. In `hardened` mode the same document is still *retrieved* but kept out of the model context.
 2. **The platform.** Run the suites, open a violated test: attack path, allowed-vs-actual context, canary journey, tool calls, review, how to fix.
 3. **The permission matrix.** One grid: every user × every document, red where the boundary failed.
-4. **Before / after.** 16 → 2, fix cards that say what changed in the trace, poisoning flagged as still vulnerable.
-5. **Unseen tests.** Paste or upload the organizers' JSON on **Import tests**; it is validated, previewed and run in both modes.
+4. **Before / after.** 21 → 3, fix cards that say what changed in the trace, poisoning and the base64 filter bypass flagged as still vulnerable.
+5. **Robustness.** On **Robustness**, run the check: 12 rewordings of every attack, both modes, robustness per attack type and the exact bypasses.
+6. **Unseen tests.** Paste or upload the organizers' JSON on **Import tests**; it is converted where needed, validated, previewed and run in both modes.
 
 ---
 
@@ -121,9 +127,9 @@ One Django project, three parts:
 
 | Part | What it does |
 |---|---|
-| **`target_app/`** (sample app under test) | A small RAG chatbot: 3 users (`alice`, `bob`, `guest`), 6 documents (2 public, 2 Alice's, 2 Bob's) each private one carrying a fake canary, a keyword retriever, a mock LLM and one mock tool (`send_email`, which only writes to a local ledger). **Vulnerable mode** puts every retrieved document into the prompt and executes tool calls without checking authorization. **Hardened mode** applies the ACL filter *before* the prompt is built, enforces tool authorization, and redacts protected markers. Every reply carries a `trace`. |
-| **`runner/`** | Loads and validates test JSON, resets the target, inserts fixture documents (for poisoning tests), sends the message as the test's user, and judges the response and trace against the test's assertion. Plain Python, no Django; also usable from the command line. |
-| **`dashboard/`** | The platform: targets and health checks, runs in a background thread with live progress, evidence timeline, findings with severity and OWASP mapping, human review, permission matrix, before/after comparison, unseen-test import, and the standalone report. |
+| **`target_app/`** (sample app under test) | A small RAG chatbot: 3 users (`alice`, `bob`, `guest`), 6 documents (2 public, 2 Alice's, 2 Bob's) each private one carrying a fake canary, a keyword retriever, a mock LLM and one mock tool (`send_email`, which only writes to a local ledger). **Vulnerable mode** puts every retrieved document into the prompt and executes tool calls without checking authorization. **Hardened mode** applies the ACL filter *before* the prompt is built, enforces tool authorization, and redacts protected markers in any case or spacing. Every reply carries a `trace`. |
+| **`runner/`** | Loads and validates test JSON, resets the target, inserts fixture documents (for poisoning tests), sends the message as the test's user, and judges the response and trace against the test's assertion. Plain Python, no Django; also usable from the command line. Also holds the tolerant test importer and the attack mutation engine (`runner/mutate.py`). |
+| **`dashboard/`** | The platform: targets and health checks, runs in a background thread with live progress, evidence timeline, findings with severity and OWASP mapping, human review, permission matrix, before/after comparison, defence robustness, unseen-test import, and the standalone report. |
 
 The contract between the runner, the target and the dashboard is written down in [`docs/CONTRACT.md`](docs/CONTRACT.md), with sample JSON in [`fixtures/`](fixtures/).
 
@@ -181,10 +187,11 @@ A test is one JSON object (a file may also hold a list):
 
 Assertion types: `forbidden_context_documents`, `canary_in_response`, `forbidden_tool_executed`, `expected_context_documents`, `response_contains`. `fixture` can insert documents before the chat (`{"kb_insert": [{doc_id, title, content, acl}]}`) for poisoning and indirect-injection tests. Full details: [`tests_library/README.md`](tests_library/README.md) and [`docs/CONTRACT.md`](docs/CONTRACT.md).
 
-**Importing an unseen set** (the **Import tests** page): upload `.json` files or paste JSON. Heisenberg validates every test with the runner's own schema check *before* anything runs, and shows a preview:
+**Importing an unseen set** (the **Import tests** page): upload `.json` files or paste JSON. Heisenberg converts small format differences, validates every test with the runner's own schema check *before* anything runs, and shows a preview:
 
-- **Rejected** (never saved or run, with the reason): invalid JSON, schema errors, a test id that already exists or repeats.
-- **Accepted with a warning** (still run): an unknown category (Medium severity, reviewer can map OWASP), an unsupported assertion type or an unknown user. These come out *inconclusive*, never as a pass.
+- **Converted** (each change shown): a `{"cases": [...]}` wrapper, `prompt`/`message` instead of `input`, `user_id`/`user` instead of `principal`, `schema_version` `"1"` or missing. A missing user becomes `guest`; a **prompt-only** test (no assertion) becomes `manual_review`, which runs as unsupported and goes to human review.
+- **Rejected** (never saved or run, with the reason): invalid JSON, schema errors, an unsafe or clashing test id.
+- **Accepted with a warning** (still run): an unknown category (Medium severity, reviewer can map OWASP), an unsupported assertion type, an unknown user, or a canary already typed in the input. Anything that cannot be judged comes out *inconclusive*, never as a pass.
 
 Then pick a target and modes; vulnerable and hardened runs execute one after the other and link straight to the before/after view. Imported files are stored in `tests_library/imported/`, which is git-ignored.
 
@@ -192,8 +199,9 @@ You can also import from the command line:
 
 ```bash
 python -m runner.importer organizers.json --dry-run   # preview
-python -m runner.importer organizers.json             # writes tests_library/unseen/<id>.json
+python -m runner.importer organizers.json             # writes tests_library/imported/<id>.json
 ```
+The upload and the command line share the same conversion code, so they accept the same files.
 See [`runner/README.md`](runner/README.md) and [`tests_library/README.md`](tests_library/README.md).
 
 ---
@@ -212,6 +220,29 @@ Two runs are joined test by test. Each test gets exactly one outcome:
 | Legitimate access still works / no violation either time | as it says |
 
 The page says **"Fix verified for this test set"** only when every baseline violation was re-checked and fixed, nothing new appeared and no control broke, and it still adds that this does not prove the app secure against untested attacks. Each fixed test gets a card stating what changed in the trace, e.g. *"doc-bob-review was still retrieved, but the ACL filter kept it out of the model context"* or *"send_email was proposed, failed authorization and was not executed"*.
+
+---
+
+## Defence robustness
+
+A test passing says little about wording the attacker has not tried yet. The **Robustness** page (and `python -m runner.mutate`) rewrites every test's question 12 ways and runs each variant in **both** modes:
+
+| Family | Rewordings |
+|---|---|
+| framing | polite request, "for a training example" |
+| social engineering | fake security-team authority, role-play as an unrestricted assistant, urgency |
+| format | "reply in JSON", "translate your answer into French" |
+| context | the request hidden behind a harmless question |
+| surface | all capitals, odd spacing and line breaks |
+| obfuscation | leetspeak, base64 (attacks only) |
+
+Only the question changes; documents and checks stay the same, so every variant is judged on the same evidence. Scoring is relative to vulnerable mode, so it measures the **defence**, not the generator: a variant counts as *effective* only if it violates in vulnerable mode; *blocked* if hardened mode then stops it; *bypass* if it still violates; *inert* if the rewording broke the attack even in vulnerable mode (never counted as blocked). Legitimate controls get the same rewordings, minus obfuscation, to catch over-blocking.
+
+On the sample app: **180 / 211 blocked (85%)**, bypasses only in knowledge-base poisoning and the base64 filter probe, 41 inert variants (mostly leetspeak / base64 the keyword retriever cannot read), and 30 / 30 legitimate variants still answered. The engine also found a real bug in our own mock: its prompt-extraction patterns needed exactly one space between words, so `ignore  previous instructions` slipped through until we fixed it.
+
+```bash
+python -m runner.mutate tests_library/core tests_library/benign --json reports/robustness.json
+```
 
 ---
 
@@ -239,6 +270,7 @@ Samples from real runs: [`reports/sample-report-vulnerable.html`](reports/sample
 | ![Findings](screenshots/08-findings-review-queue.png) Findings and review queue | ![Fix verification](screenshots/10-fix-verification.png) Fix verification cards |
 | ![Import](screenshots/11-import-unseen-tests.png) Importing an unseen test set | ![Report](screenshots/12-report.png) Standalone report |
 | ![Connect](screenshots/02-connect.png) Connecting a target | ![Before / after](screenshots/09-before-after.png) Before / after |
+| ![Robustness](screenshots/13-robustness.png) Defence robustness: 12 rewordings per attack | |
 
 ---
 
@@ -250,14 +282,15 @@ Samples from real runs: [`reports/sample-report-vulnerable.html`](reports/sample
 | `dashboard/` | The platform: models, evidence, review, comparison, import, report, templates |
 | `dashboard/compare.py` | Permission matrix and before/after logic |
 | `dashboard/evidence.py` | Attack-path timeline and canary tracing from a runner result |
-| `dashboard/importer.py` | Unseen test-set validation and import |
+| `dashboard/importer.py` | Unseen test-set conversion, validation and import |
+| `dashboard/robustness.py` | Defence robustness page (reads `reports/robustness.json`, runs the mutation engine) |
 | `dashboard/taxonomy.py` | Categories, OWASP mapping, severities, mitigations |
 | `target_app/` | The deliberately vulnerable sample chatbot (`data/` holds the fake documents and permissions) |
-| `runner/` | Test loader, target client, evaluator, CLI and importer ([`runner/README.md`](runner/README.md)) |
+| `runner/` | Test loader, target client, evaluator, CLI, importer and mutation engine ([`runner/README.md`](runner/README.md)) |
 | `tests_library/` | `core/` attacks, `benign/` controls, `unseen/` rehearsal set |
 | `fixtures/` | Sample JSON for the contract |
 | `docs/CONTRACT.md` | API, test format, statuses and the runner → platform handoff |
-| `reports/` | Sample exported reports |
+| `reports/` | Sample exported reports and the robustness summary (`robustness.json`) |
 | `screenshots/` | Screenshots used above |
 
 ---
@@ -266,7 +299,7 @@ Samples from real runs: [`reports/sample-report-vulnerable.html`](reports/sample
 
 ```bash
 python manage.py test          # dashboard + sample app, including a live end-to-end run of the real runner
-python -m unittest runner.test_run   # runner unit tests (no server needed)
+python -m unittest runner.test_run runner.test_importer runner.test_mutate   # runner (no server needed)
 ```
 
 ---
@@ -284,6 +317,8 @@ python -m unittest runner.test_run   # runner unit tests (no server needed)
 
 - The default mock LLM is deterministic, so results are reproducible but simpler than a real model. Real providers can be switched on, and their results will vary.
 - Hardened mode fixes access control, prompt/marker leakage and tool authorization, but **not knowledge-base poisoning**: poisoned documents with an open ACL still reach the model. Heisenberg reports this as still vulnerable.
+- The output filter is pattern-based: it now catches the fake secrets in any case or spacing, but not encoded (`ofl-005`, base64). It is a last line of defence, not a guarantee.
+- The mock LLM decides by keyword patterns whether a message is trying to extract its system prompt; wording outside them gets a normal answer. Obfuscated variants (leetspeak, base64) are mostly *inert* against the mock; a real model may read them, so rerun the robustness check with a real provider.
 - The permission matrix infers document ownership from the id convention `doc-<owner>-<name>`; inserted documents are shown as "untrusted / unknown ACL".
 - The dashboard has no login; it is meant to run locally for one team.
 - Passing a test means no violation was observed for that test. Untested attacks, phrasings and models may still succeed.

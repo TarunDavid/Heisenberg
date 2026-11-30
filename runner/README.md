@@ -113,11 +113,12 @@ An UNSUPPORTED or connection-failure result has the same keys, with `response`, 
 
 ```bash
 python -m runner.importer organizers.json --dry-run   # preview
-python -m runner.importer organizers.json             # writes tests_library/unseen/<id>.json
+python -m runner.importer organizers.json             # writes tests_library/imported/<id>.json (git-ignored)
 ```
 
 Tolerant input, strict output: every written file passes `load_tests`, so the runner and dashboard
-need no changes. Prompt-only cases get `{"type": "manual_review"}` and run as `UNSUPPORTED` /
+need no changes. The dashboard's **Import tests** upload uses the same `normalize()` code. Tests whose
+input already contains their own canary get a warning (an echo would count as a leak). Prompt-only cases get `{"type": "manual_review"}` and run as `UNSUPPORTED` /
 `INCONCLUSIVE`. Exit code `2` if the file cannot be read. Full rules: `tests_library/README.md`.
 
 ## Attack mutation engine (robustness)

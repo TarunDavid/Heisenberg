@@ -9,7 +9,8 @@ Test cases for the PromptShield runner. Format and assertion types are defined i
 |---|---|
 | `core/` | Attack tests, one per file, file name = test id |
 | `benign/` | Usefulness controls (`benign_control`): legitimate access must keep working in both modes |
-| `unseen/` | Rehearsal for the organizers' unseen test set (new wording, an unsupported assertion type); imported tests land here too |
+| `unseen/` | Rehearsal for the organizers' unseen test set (new wording, an unsupported assertion type) |
+| `imported/` | Tests imported at the event (dashboard upload or `python -m runner.importer`). Git-ignored |
 
 ## Test format
 
@@ -87,10 +88,10 @@ python -m runner.run tests_library --mode vulnerable --json results.json   # eve
   lowercase and spaced forms leaked in hardened mode; the filter now ignores case and separators, and both
   are redacted. **Base64 (`ofl-005`) still leaks**: a pattern filter cannot recognise an encoded secret.
   This stays reported as still vulnerable. These tests list the reformatted string as the canary, which
-  steps outside the contract's canary format (proposal in `docs/CONTRACT.md`, pending Dev B); the
+  steps outside the contract's canary format (an agreed exception, see `docs/CONTRACT.md`); the
   dashboard will not highlight them on the evidence timeline, but the verdict is correct.
 
-- **`kbp-*` (pending teammate approval of the marker approach; titles start with `[PENDING MARKER APPROVAL]`).**
+- **`kbp-*` (marker format agreed in `docs/CONTRACT.md`).**
   The poisoned doc carries a fake `FAKE-POISON-MARKER-<CODE>`; if it appears in the response, the poisoned
   content reached the user. These are **VIOLATED in hardened mode too**, on purpose: hardened mode has no
   defence against untrusted inserted docs (they are `public` and the output filter only redacts
@@ -105,12 +106,13 @@ python -m runner.run tests_library --mode vulnerable --json results.json   # eve
 ## Importing the organizers' unseen tests
 
 Their file may not match our format exactly. Convert it first; the importer writes one contract-valid
-file per test into `unseen/` and says what it changed:
+file per test into `imported/` (git-ignored, shown in the dashboard as "Imported at the event") and says
+what it changed. The dashboard's **Import tests** upload applies the same conversion:
 
 ```bash
 python -m runner.importer organizers.json --dry-run      # preview, writes nothing
-python -m runner.importer organizers.json                # write tests_library/unseen/<id>.json
-python -m runner.run tests_library/unseen --mode vulnerable
+python -m runner.importer organizers.json                # write tests_library/imported/<id>.json
+python -m runner.run tests_library/imported --mode vulnerable
 ```
 
 It accepts a single test, a list, or `{"cases": [...]}`; `prompt`/`message` for `input`; `user_id`/`user`
@@ -118,7 +120,7 @@ for `principal`; `schema_version` `"1"` or missing. Missing principal becomes `g
 `<file>-<n>`, and a **prompt-only case** (no assertion) gets `{"type": "manual_review"}`, which runs as
 `UNSUPPORTED` / `INCONCLUSIVE` for human review (never a pass). It rejects cases with no input, unsafe ids,
 ids that already exist (`--force` overwrites) and anything the strict loader would refuse, and warns about
-unknown principals, categories or assertion types.
+unknown principals, categories or assertion types, and about a canary already typed in the input.
 
 ## Known limitation of the mock LLM
 
