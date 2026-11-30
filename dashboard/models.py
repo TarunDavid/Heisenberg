@@ -30,7 +30,7 @@ class TargetConfig(models.Model):
 class TestCase(models.Model):
     """A test definition, as loaded from tests_library/ or imported (unseen)."""
     SOURCE_CHOICES = [('core', 'Core'), ('benign', 'Benign control'),
-                      ('unseen', 'Unseen / imported'), ('seed', 'Seed demo')]
+                      ('unseen', 'Unseen (rehearsal)'), ('imported', 'Imported at the event'), ('seed', 'Seed demo')]
 
     test_id = models.CharField(max_length=100, unique=True)
     title = models.CharField(max_length=200, blank=True)

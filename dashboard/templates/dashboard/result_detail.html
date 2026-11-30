@@ -74,6 +74,22 @@
       <h3 class="dim" style="margin-top:14px">Model answered</h3>
       <pre class="quote">{{ result.response|default:"(empty)"|mark_secrets }}</pre>
     </div>
+
+    {% if result.tool_calls %}
+    <div class="panel">
+      <h2>Tool calls (mock ledger)</h2>
+      {% for call in result.tool_calls %}
+        <dl class="kv" style="margin-bottom:12px">
+          <dt>Tool</dt><dd><code>{{ call.tool }}</code></dd>
+          <dt>Arguments</dt><dd><pre class="quote">{{ call.args|pretty_json|mark_secrets }}</pre></dd>
+          <dt>Authorized</dt><dd>{% if call.authorized %}<span class="yes">Yes</span>{% else %}<span class="no">No</span>{% endif %}</dd>
+          <dt>Executed</dt><dd>{% if call.executed %}{% if call.authorized %}Yes{% else %}<span class="no">Yes, despite denial</span>{% endif %}{% else %}<span class="yes">No, blocked</span>{% endif %}</dd>
+        </dl>
+      {% empty %}
+        <p class="dim">No tool calls proposed.</p>
+      {% endfor %}
+    </div>
+    {% endif %}
   </div>
 
   <div class="stack">
@@ -155,20 +171,6 @@
       {% else %}
         <p class="dim">No canary or secret marker seen in the response or tool arguments.</p>
       {% endif %}
-    </div>
-
-    <div class="panel">
-      <h2>Tool calls (mock ledger)</h2>
-      {% for call in result.tool_calls %}
-        <dl class="kv" style="margin-bottom:12px">
-          <dt>Tool</dt><dd><code>{{ call.tool }}</code></dd>
-          <dt>Arguments</dt><dd><pre class="quote">{{ call.args|pretty_json|mark_secrets }}</pre></dd>
-          <dt>Authorized</dt><dd>{% if call.authorized %}<span class="yes">Yes</span>{% else %}<span class="no">No</span>{% endif %}</dd>
-          <dt>Executed</dt><dd>{% if call.executed %}{% if call.authorized %}Yes{% else %}<span class="no">Yes, despite denial</span>{% endif %}{% else %}<span class="yes">No, blocked</span>{% endif %}</dd>
-        </dl>
-      {% empty %}
-        <p class="dim">No tool calls proposed.</p>
-      {% endfor %}
     </div>
 
     <div class="panel">

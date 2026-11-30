@@ -13,7 +13,8 @@ from .services import upsert_test_case
 SUITES = {
     'core': 'Core attack tests',
     'benign': 'Benign controls (legit access)',
-    'unseen': 'Unseen / imported tests',
+    'unseen': 'Unseen (rehearsal set)',
+    'imported': 'Imported at the event',
 }
 REQUIRED = ('id', 'category', 'principal', 'input', 'assertion')
 

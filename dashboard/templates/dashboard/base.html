@@ -24,6 +24,7 @@
         <a href="{% url 'dashboard:runs' %}" class="{% if url_name == 'runs' or url_name == 'run_detail' or url_name == 'result_detail' %}active{% endif %}">Runs</a>
         <a href="{% url 'dashboard:findings' %}" class="{% if url_name == 'findings' %}active{% endif %}">Findings</a>
         <a href="{% url 'dashboard:compare' %}" class="{% if url_name == 'compare' %}active{% endif %}">Before / after</a>
+        <a href="{% url 'dashboard:import_tests' %}" class="{% if url_name == 'import_tests' %}active{% endif %}">Import tests</a>
         {% block extra_nav %}{% endblock %}
       </nav>
       <span class="note">Simulated data only</span>

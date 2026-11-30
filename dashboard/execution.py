@@ -55,12 +55,14 @@ def error_result(case, mode, message):
 def create_run(target, mode, suites, label=''):
     """Register the tests and create a QUEUED run. Returns (run, entries)."""
     entries, errors = library.discover(suites)
+    return create_run_for(target, mode, entries, label or f'{", ".join(suites)} suite, {mode} mode', errors)
+
+
+def create_run_for(target, mode, entries, label, errors=()):
+    """Create a QUEUED run for specific entries (e.g. one imported file). Returns (run, entries)."""
     library.register(entries)
-    run = TestRun.objects.create(
-        target=target, mode=mode, total=len(entries),
-        label=label or f'{", ".join(suites)} suite, {mode} mode',
-        error='\n'.join(f'Skipped: {e}' for e in errors),
-    )
+    run = TestRun.objects.create(target=target, mode=mode, total=len(entries), label=label,
+                                 error='\n'.join(f'Skipped: {e}' for e in errors))
     return run, entries
 
 
@@ -104,10 +106,18 @@ def execute_run(run_id, entries, run_suite=None):
 
 
 def start_run_in_background(run, entries):
+    start_runs_in_background([(run, entries)])
+
+
+def start_runs_in_background(batch):
+    """Run [(run, entries), ...] one after another in one thread. The target has shared state
+    (reset, inserted docs), so runs must never overlap."""
     def target():
         try:
-            execute_run(run.pk, entries)
+            for run, entries in batch:
+                execute_run(run.pk, entries)
         finally:
             close_old_connections()
 
-    threading.Thread(target=target, name=f'heisenberg-run-{run.pk}', daemon=True).start()
+    name = 'heisenberg-run-' + '-'.join(str(run.pk) for run, _ in batch)
+    threading.Thread(target=target, name=name, daemon=True).start()

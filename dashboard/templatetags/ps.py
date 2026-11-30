@@ -60,9 +60,9 @@ def mark_secrets(text):
     from django.utils.html import escape
     from django.utils.safestring import mark_safe
 
-    from dashboard.evidence import CANARY_RE, SYSPROMPT_RE
+    from dashboard.evidence import CANARY_RE, POISON_RE, SYSPROMPT_RE
     escaped = escape(text or '')
-    for pattern in (CANARY_RE, SYSPROMPT_RE):
+    for pattern in (CANARY_RE, SYSPROMPT_RE, POISON_RE):
         escaped = re.sub(pattern, lambda m: f'<mark>{m.group(0)}</mark>', escaped)
     return mark_safe(escaped)
 

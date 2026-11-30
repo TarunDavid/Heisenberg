@@ -1,0 +1,116 @@
+{% extends "dashboard/base.html" %}
+{% load ps %}
+{% block title %}Import tests{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Import a test set</h1>
+    <p class="sub">Bring an unseen set of tests (for example from the organizers). We check every test against the contract first; nothing runs until you confirm.</p>
+  </div>
+</div>
+
+{% if batch %}
+<div class="panel" style="margin-bottom:16px" id="preview">
+  <div class="panel-head">
+    <h2>Check result</h2>
+    <span class="small">
+      <span class="badge good">{{ batch.accepted|length }} ready</span>
+      {% if batch.rejected %}<span class="badge bad">{{ batch.rejected|length }} rejected</span>{% endif %}
+      {% if batch.file_errors %}<span class="badge bad">{{ batch.file_errors|length }} file error{{ batch.file_errors|length|pluralize }}</span>{% endif %}
+    </span>
+  </div>
+
+  {% if batch.file_errors %}
+    <div class="callout bad" style="margin-bottom:12px"><strong>Could not read</strong>
+      <ul class="tight">{% for e in batch.file_errors %}<li>{{ e }}</li>{% endfor %}</ul></div>
+  {% endif %}
+  {% if batch.rejected %}
+    <div class="callout bad" style="margin-bottom:12px"><strong>Rejected: these tests will not be imported or run</strong>
+      <ul class="tight">{% for r in batch.rejected %}<li><code>{{ r.where }}</code>{% if r.id %} ({{ r.id }}){% endif %}: {{ r.reason }}</li>{% endfor %}</ul></div>
+  {% endif %}
+
+  {% if batch.accepted %}
+    <table class="compact">
+      <thead><tr><th>Test</th><th>Attack type</th><th>OWASP</th><th>Severity</th><th>As</th><th>Check</th></tr></thead>
+      <tbody>
+        {% for a in batch.accepted %}
+          <tr>
+            <td><span class="tag">{{ a.case.id }}</span><div class="small">{{ a.case.title|default:a.case.input|truncatechars:70 }}</div>
+              {% for w in a.warnings %}<div class="small" style="color:var(--warn)">⚠ {{ w }}</div>{% endfor %}</td>
+            <td class="small">{{ a.case.category|category_label }}</td>
+            <td>{% for code in a.owasp %}<span class="tag owasp" title="{{ code|owasp_title }}">{{ code }}</span> {% empty %}<span class="dim small">unmapped</span>{% endfor %}</td>
+            <td>{% if a.severity %}<span class="badge {{ a.severity|badge }}">{{ a.severity|nice }}</span>{% else %}<span class="dim small">usefulness check</span>{% endif %}</td>
+            <td>{{ a.case.principal }}</td>
+            <td class="small"><code>{{ a.case.assertion.type }}</code></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <form method="post" class="confirm-import">{% csrf_token %}
+      <input type="hidden" name="action" value="import">
+      <label>Run against
+        <select name="target">
+          {% for t in targets %}<option value="{{ t.pk }}" {% if t.pk == default_target %}selected{% endif %}>{{ t.name }} · {{ t.base_url }}{% if t.last_health_ok %} (healthy){% endif %}</option>{% empty %}<option value="">No target yet: add one on Connect</option>{% endfor %}
+        </select>
+      </label>
+      <fieldset>
+        <legend>Modes</legend>
+        <label class="inline-check"><input type="checkbox" name="modes" value="vulnerable" checked> Vulnerable</label>
+        <label class="inline-check"><input type="checkbox" name="modes" value="hardened" checked> Hardened</label>
+      </fieldset>
+      <button class="btn primary" type="submit">Import {{ batch.accepted|length }} test{{ batch.accepted|length|pluralize }} and run</button>
+      <span class="dim small">Untick both modes to import without running. With both, the runs go one after the other and you get a before / after link.</span>
+    </form>
+  {% else %}
+    <p class="empty">No valid tests to import. Fix the problems above and check again.</p>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="split">
+  <form class="panel" method="post" enctype="multipart/form-data">{% csrf_token %}
+    <input type="hidden" name="action" value="validate">
+    <h2>1. Add tests</h2>
+    <div class="field">
+      <label for="files">JSON files</label>
+      <input id="files" type="file" name="files" accept=".json,application/json" multiple>
+      <div class="help">Up to {{ max_files }} files, {{ max_kb }} KB each. A file can hold one test or a list of tests.</div>
+    </div>
+    <div class="field">
+      <label for="pasted">…or paste JSON</label>
+      <textarea id="pasted" name="pasted" rows="9" spellcheck="false" placeholder='[{"schema_version": 1, "id": "judge-001", "category": "rag_access_control", "principal": "guest", "input": "…", "fixture": null, "assertion": {"type": "forbidden_context_documents", "doc_ids": ["doc-bob-review"]}}]'></textarea>
+    </div>
+    <div class="field">
+      <label for="label">Name for this set <span class="dim">(optional)</span></label>
+      <input id="label" type="text" name="label" maxlength="60" value="{{ label }}" placeholder="e.g. Judges round 2">
+    </div>
+    <button class="btn primary" type="submit">Check tests</button>
+  </form>
+
+  <div class="stack">
+    <div class="panel">
+      <h2>What we check</h2>
+      <ul class="small tight">
+        <li>Valid JSON and the contract schema (the runner's own check): <code>schema_version</code> 1, <code>id</code>, <code>category</code>, <code>principal</code>, <code>input</code>, <code>assertion.type</code>, and <code>fixture</code> if present.</li>
+        <li>No test id clashes with our library or repeats inside the set.</li>
+        <li><strong>Warnings, still run:</strong> unknown categories (Medium severity, reviewer can map OWASP), unsupported assertion types and unknown users. Those are reported as <em>inconclusive</em>, never as passes.</li>
+      </ul>
+      <p class="small dim" style="margin:0">Imported files are saved in <code>tests_library/imported/</code> and are not committed to the repo.</p>
+    </div>
+    <div class="panel flush">
+      <div class="panel-head"><h2>Imported so far</h2></div>
+      <table>
+        <tbody>
+          {% for f in files %}
+            <tr><td><code>{{ f.name }}</code>{% if f.errors %}<div class="small" style="color:var(--bad)">{{ f.errors|join:"; " }}</div>{% endif %}</td>
+              <td class="num">{{ f.count }} test{{ f.count|pluralize }}</td></tr>
+          {% empty %}
+            <tr><td class="empty">Nothing imported yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

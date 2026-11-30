@@ -1,7 +1,5 @@
 Django>=5.2,<6.0
 python-dotenv>=1.0
 requests>=2.31
-# Optional, add when used:
-# groq
-# google-genai
-# chromadb
+# Real LLM providers for the sample app (Groq, Gemini, Ollama) are called over plain HTTP
+# with requests, so they need no extra packages.

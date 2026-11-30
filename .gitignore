@@ -13,3 +13,6 @@ chroma_db/
 target_app/ledger*.jsonl
 node_modules/
 .DS_Store
+
+# Test sets imported at the event (organizers files): not part of the repo
+tests_library/imported/

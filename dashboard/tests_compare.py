@@ -86,6 +86,17 @@ class SeedCompareTests(DjangoTestCase):
         self.assertIn('Permission matrix', run_page)
         self.assertIn('Leaked', run_page)
 
+    def test_export_command_with_baseline(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / 'r.html'
+            call_command('export_report', self.after.pk, baseline=self.before.pk, out=str(out), stdout=io.StringIO())
+            html = out.read_text(encoding='utf-8')
+        self.assertIn('Before / after verification', html)
+        self.assertIn('Blocked', html)  # the matrix is rendered (hardened run: ACL filter blocked)
+        self.assertNotIn('No documents were retrieved', html)
+
     def test_one_side_given_picks_partner(self):
         resp = self.client.get(reverse('dashboard:compare') + f'?before={self.before.pk}')
         self.assertEqual(resp.context['after'], self.after)

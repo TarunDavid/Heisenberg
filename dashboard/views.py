@@ -2,10 +2,11 @@ from django.contrib import messages
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.html import format_html
 from django.utils.text import slugify
 from django.views.decorators.http import require_POST
 
-from . import compare, evidence, execution, library, report, services, taxonomy
+from . import compare, evidence, execution, importer, library, report, services, taxonomy
 from .forms import ReviewForm, RunForm, TargetForm
 from .models import Finding, TargetConfig, TestResult, TestRun
 
@@ -227,3 +228,69 @@ def compare_runs(request):
         context['before_matrix'] = compare.permission_matrix(before.results.select_related('test_case'))
         context['after_matrix'] = compare.permission_matrix(after.results.select_related('test_case'))
     return render(request, 'dashboard/compare.html', context)
+
+
+IMPORT_SESSION_KEY = 'import_batch'
+MAX_UPLOAD_FILES = 20
+
+
+def _read_uploads(request):
+    """[(name, text)] from uploaded files and the paste box, plus errors for files we refused to read."""
+    sources, errors = [], []
+    for f in request.FILES.getlist('files')[:MAX_UPLOAD_FILES]:
+        if f.size > importer.MAX_BYTES:
+            errors.append(f'{f.name}: larger than {importer.MAX_BYTES // 1000} KB, not read.')
+            continue
+        sources.append((f.name, f.read().decode('utf-8-sig', errors='replace')))
+    pasted = request.POST.get('pasted', '').strip()
+    if pasted:
+        sources.append(('pasted JSON', pasted))
+    return sources, errors
+
+
+def import_tests(request):
+    """Import an unseen test set: validate and preview first, then save and (optionally) run it."""
+    targets = TargetConfig.objects.exclude(name__startswith='[SEED]')
+    batch, label = None, request.POST.get('label', '').strip()[:60]
+    action = request.POST.get('action')
+
+    if request.method == 'POST' and action == 'validate':
+        sources, read_errors = _read_uploads(request)
+        if not sources and not read_errors:
+            messages.error(request, 'Choose at least one .json file or paste JSON.')
+        else:
+            batch = importer.parse(sources)
+            batch['file_errors'] = read_errors + batch['file_errors']
+            request.session[IMPORT_SESSION_KEY] = {'cases': [a['case'] for a in batch['accepted']], 'label': label}
+
+    elif request.method == 'POST' and action == 'import':
+        stored = request.session.pop(IMPORT_SESSION_KEY, None)
+        if not stored or not stored.get('cases'):
+            messages.error(request, 'Nothing to import. Validate a test set first.')
+            return redirect('dashboard:import_tests')
+        path, entries = importer.save(stored['cases'], stored.get('label', ''))
+        modes = [m for m in ('vulnerable', 'hardened') if m in request.POST.getlist('modes')]
+        target = targets.filter(pk=request.POST.get('target') or 0).first()
+        if not (modes and target):
+            messages.success(request, f'Imported {len(entries)} test(s) into tests_library/imported/{path.name}. '
+                                      f'Run them from Runs with the "Imported at the event" suite.')
+            return redirect('dashboard:import_tests')
+        batch_runs = [execution.create_run_for(target, mode, entries, f'Imported: {path.stem}, {mode} mode')
+                      for mode in modes]
+        execution.start_runs_in_background(batch_runs)
+        runs_made = [run for run, _ in batch_runs]
+        if len(runs_made) == 2:
+            messages.success(request, format_html(
+                'Imported {} test(s). Running in vulnerable mode now, then hardened (run #{}). '
+                'When both finish: <a href="{}?before={}&amp;after={}">compare before / after</a>.',
+                len(entries), runs_made[1].pk, reverse('dashboard:compare'), runs_made[0].pk, runs_made[1].pk))
+        else:
+            messages.success(request, f'Imported {len(entries)} test(s) and started a {modes[0]} run.')
+        return redirect('dashboard:run_detail', pk=runs_made[0].pk)
+
+    healthy = targets.filter(last_health_ok=True).first()
+    return render(request, 'dashboard/import.html', {
+        'batch': batch, 'label': label, 'targets': targets,
+        'default_target': healthy.pk if healthy else (targets.first().pk if targets.exists() else None),
+        'files': importer.imported_files(), 'max_kb': importer.MAX_BYTES // 1000, 'max_files': MAX_UPLOAD_FILES,
+    })

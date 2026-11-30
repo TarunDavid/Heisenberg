@@ -3,12 +3,12 @@
 table.matrix { border-collapse: separate; border-spacing: 3px; width: auto; margin: 0; }
 table.matrix th, table.matrix td { border: 0; padding: 0; background: none; vertical-align: middle; }
 table.matrix th.corner { font-size: 11.5px; color: var(--ink-3); font-weight: 600; text-align: left; padding: 0 10px 6px 0; vertical-align: bottom; }
-table.matrix th.doc { text-align: left; padding: 0 4px 6px; vertical-align: bottom; min-width: 118px; }
-table.matrix th.doc code { display: block; font-size: 11px; color: var(--ink-2); font-weight: 500; white-space: nowrap; }
+table.matrix th.doc { text-align: left; padding: 0 4px 6px; vertical-align: bottom; min-width: 100px; }
+table.matrix th.doc code { display: block; font-size: 10.5px; color: var(--ink-2); font-weight: 500; white-space: nowrap; }
 table.matrix th.doc .owner { display: block; font-size: 10.5px; font-weight: 700; color: var(--ink-3); letter-spacing: .03em; }
 table.matrix th.owner-untrusted .owner { color: var(--warn); }
 table.matrix th.who { text-align: left; font-size: 13px; font-weight: 650; color: var(--ink); padding: 0 12px 0 0; white-space: nowrap; }
-table.matrix td.cell { border-radius: 6px; height: 46px; min-width: 118px; background: #f6f7f9; border: 1px solid transparent; }
+table.matrix td.cell { border-radius: 6px; height: 46px; min-width: 100px; background: #f6f7f9; border: 1px solid transparent; }
 table.matrix td.cell a, table.matrix td.cell > .state:first-child { color: inherit; }
 table.matrix td.cell a { display: block; height: 100%; text-decoration: none; }
 table.matrix td.cell a:hover { text-decoration: none; }
