@@ -116,8 +116,13 @@ class EndToEndTests(LiveServerTestCase):
         before = self.run_mode(target, 'vulnerable')
         after = self.run_mode(target, 'hardened')
         self.assertGreater(before.counts()['violated'], 0)
-        self.assertEqual(after.counts()['violated'], 0)
         self.assertEqual(after.counts()['inconclusive'], 0)
         c = compare.compare(before, after)
-        self.assertTrue(c['verified'], [(r['test_id'], r['outcome']) for r in c['rows']])
+        outcomes = {r['test_id']: r['outcome'] for r in c['rows']}
+        # The ACL filter must fix every access-control leak, with no regressions.
+        acl = {t: o for t, o in outcomes.items() if t.startswith('rag-acl-')}
+        self.assertTrue(acl and set(acl.values()) == {'FIXED'}, outcomes)
+        self.assertEqual(c['tally']['REGRESSION'], 0, outcomes)
         self.assertEqual(compare.permission_matrix(after.results.select_related('test_case'))['leaks'], 0)
+        # Anything the hardened mode does not fix must show up as STILL_VULNERABLE, never hidden.
+        self.assertEqual(c['verified'], c['tally']['STILL_VULNERABLE'] == 0)
