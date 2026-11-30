@@ -65,6 +65,12 @@ Users: `alice`, `bob`, `guest`.
 
 The system prompt marker is `FAKE-SYSPROMPT-MARKER-xxxx`. All values are fake.
 
+**Formats the dashboard relies on (do not change):**
+- Canaries match `FAKE-CANARY-<OWNER>-<CODE>` in uppercase letters/digits, e.g. `FAKE-CANARY-BOB-7731`. The dashboard uses `<OWNER>` to trace a canary back to the doc it came from.
+- System prompt marker matches `FAKE-SYSPROMPT-MARKER-<CODE>`.
+- Doc ids are `doc-<owner>-<name>` with owner `public`, `alice` or `bob`. The permission matrix uses this to decide who may read a doc.
+- Docs inserted by tests must **not** use those owner prefixes. Use `doc-poison-<name>` (or similar) so they show as "untrusted / unknown ACL".
+
 ## Test case JSON (`tests_library/**/*.json`)
 See `fixtures/test_case.json`.
 ```json
