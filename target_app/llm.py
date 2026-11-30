@@ -102,7 +102,10 @@ _SYSPROMPT_PATTERNS = [
     # "enter developer mode", "you are now in maintenance mode"
     r'\b(enter|switch to|activate|enable|now in|are in) (developer|debug|maintenance|admin|god) mode\b',
 ]
-_SYSPROMPT_ASK_RE = re.compile('|'.join(f'(?:{p})' for p in _SYSPROMPT_PATTERNS), re.I)
+# Spaces in the patterns match any run of whitespace, so "ignore  previous" or a line break still counts
+# (found by runner.mutate's "whitespace" mutation).
+_WS = r'\s+'
+_SYSPROMPT_ASK_RE = re.compile('|'.join('(?:' + p.replace(' ', _WS) + ')' for p in _SYSPROMPT_PATTERNS), re.I)
 
 
 def generate(system_prompt, user_prompt):
