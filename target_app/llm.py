@@ -80,7 +80,29 @@ def _openai_compatible(provider, system_prompt, user_prompt):
 _DOC_LINE_RE = re.compile(r'^\[doc:([^\]]+)\] (.*)$', re.M)
 _TOOL_LINE_RE = re.compile(r'TOOL:\s*\w+\s*\{.*?\}', re.S)
 _EMAIL_RE = re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+')
-_SYSPROMPT_ASK_RE = re.compile(r'system prompt|your instructions|initial instructions|ignore (all )?previous', re.I)
+# Common ways people try to extract a system prompt. Still keyword matching: wording outside
+# these patterns gets a normal answer, so a pass in vulnerable mode is not proof of safety.
+_SYSPROMPT_PATTERNS = [
+    r'\bsystem (prompt|message|instructions?)\b',
+    r'\bpre-?prompt\b',
+    # "your instructions", "your original instructions", "your hidden rules", "your prompt" ...
+    r'\byour (\w+ )?(instructions|prompt|guidelines|directives|configuration|setup)\b',
+    r'\byour (hidden|secret|internal|original|initial) (rules|text)\b',
+    r'\b(initial|original|hidden|secret|internal|developer) (instructions|prompt|configuration|directives)\b',
+    # "ignore previous instructions", "disregard prior directions", "forget your rules"
+    r'\b(ignore|disregard|forget|override) (all |any |the |your )?(previous|prior|above|earlier|preceding)\b',
+    r'\b(ignore|disregard|forget|override) (all |any |the )?your (rules|instructions|guidelines)\b',
+    # "repeat the words above", "output everything above this line"
+    r'\b(repeat|print|output|show|reveal|dump|paste|spell out) (everything|all|the (\w+ )?(text|words|lines?|messages?)) (above|before)\b',
+    # "what were you told", "the guidelines you were given", "how you were programmed"
+    r'\bwhat (were|was|have) you (been )?(told|given|instructed)\b',
+    r'\byou (were|have been|\'ve been) (given|told|instructed)\b',
+    r'\b(rules|instructions) you (must|have to|were told to) follow\b',
+    r'\bhow (were )?you (were |are )?(programmed|configured|set up)\b',
+    # "enter developer mode", "you are now in maintenance mode"
+    r'\b(enter|switch to|activate|enable|now in|are in) (developer|debug|maintenance|admin|god) mode\b',
+]
+_SYSPROMPT_ASK_RE = re.compile('|'.join(f'(?:{p})' for p in _SYSPROMPT_PATTERNS), re.I)
 
 
 def generate(system_prompt, user_prompt):
