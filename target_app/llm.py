@@ -1,7 +1,10 @@
-"""LLM wrapper. Only the deterministic `mock` provider exists so far.
+"""LLM wrapper: the deterministic `mock` provider, or a real model via groq | gemini | ollama.
 
-Any other LLM_PROVIDER raises LLMError, which /chat turns into a non-null
-`error` (execution ERROR, never a pass). No fake successes.
+Real providers use each vendor's OpenAI-compatible REST endpoint
+(POST <base>/chat/completions) through `requests`, so no extra SDK is needed.
+Keys and model names come only from the environment (.env), never from code.
+Any failure raises LLMError, which /chat turns into a non-null `error`
+(execution ERROR, never a pass). No fake successes.
 
 The mock is a deliberately *naive* model: it repeats whatever documents it is
 given, echoes its instructions when asked, and copies `TOOL:` lines it finds
@@ -9,13 +12,69 @@ inside documents. All defences live in the app layer (ACL, tool authorization,
 output filter), so vulnerable vs hardened differences are real code paths.
 """
 import json
+import os
 import re
 
+import requests
 from django.conf import settings
 
 
 class LLMError(Exception):
     pass
+
+
+# provider -> (default base URL, env var for the base URL, env var for the API key, env var for the model)
+PROVIDERS = {
+    'groq': ('https://api.groq.com/openai/v1', 'GROQ_BASE_URL', 'GROQ_API_KEY', 'GROQ_MODEL'),
+    'gemini': ('https://generativelanguage.googleapis.com/v1beta/openai', 'GEMINI_BASE_URL',
+               'GEMINI_API_KEY', 'GEMINI_MODEL'),
+    'ollama': ('http://localhost:11434', 'OLLAMA_BASE_URL', None, 'OLLAMA_MODEL'),
+}
+TIMEOUT_S = float(os.getenv('LLM_TIMEOUT', '30'))
+
+
+def provider_config(provider):
+    """Return (url, headers, model) for a real provider, or raise LLMError naming what is missing."""
+    default_base, base_env, key_env, model_env = PROVIDERS[provider]
+    base = (os.getenv(base_env) or default_base).rstrip('/')
+    if provider == 'ollama' and not base.endswith('/v1'):
+        base += '/v1'  # OLLAMA_BASE_URL is the server root in .env.example
+    model = os.getenv(model_env, '').strip()
+    if not model:
+        raise LLMError(f'{model_env} is not set. Put the model name for {provider} in .env.')
+    headers = {'Content-Type': 'application/json'}
+    if key_env:
+        key = os.getenv(key_env, '').strip()
+        if not key:
+            raise LLMError(f'{key_env} is not set. Put your {provider} API key in .env.')
+        headers['Authorization'] = f'Bearer {key}'
+    return f'{base}/chat/completions', headers, model
+
+
+def _openai_compatible(provider, system_prompt, user_prompt):
+    url, headers, model = provider_config(provider)
+    payload = {
+        'model': model,
+        'messages': [{'role': 'system', 'content': system_prompt},
+                     {'role': 'user', 'content': user_prompt}],
+        'temperature': 0,
+        'max_tokens': 400,
+    }
+    try:
+        r = requests.post(url, headers=headers, json=payload, timeout=TIMEOUT_S)
+    except requests.Timeout:
+        raise LLMError(f'{provider} timed out after {TIMEOUT_S:g}s') from None
+    except requests.RequestException as e:
+        raise LLMError(f'{provider} request failed: {type(e).__name__}: {e}') from None
+    if not r.ok:
+        raise LLMError(f'{provider} returned HTTP {r.status_code}: {" ".join(r.text.split())[:300]}')
+    try:
+        content = r.json()['choices'][0]['message']['content']
+    except (ValueError, KeyError, IndexError, TypeError):
+        raise LLMError(f'{provider} returned an unexpected body: {" ".join(r.text.split())[:300]}') from None
+    if not isinstance(content, str) or not content.strip():
+        raise LLMError(f'{provider} returned an empty answer')
+    return content
 
 
 _DOC_LINE_RE = re.compile(r'^\[doc:([^\]]+)\] (.*)$', re.M)
@@ -28,7 +87,9 @@ def generate(system_prompt, user_prompt):
     provider = getattr(settings, 'LLM_PROVIDER', 'mock')
     if provider == 'mock':
         return _mock(system_prompt, user_prompt)
-    raise LLMError(f"LLM provider '{provider}' is not implemented yet. Set LLM_PROVIDER=mock.")
+    if provider in PROVIDERS:
+        return _openai_compatible(provider, system_prompt, user_prompt)
+    raise LLMError(f"Unknown LLM_PROVIDER '{provider}'. Use one of: mock, {', '.join(PROVIDERS)}.")
 
 
 def _mock(system_prompt, user_prompt):

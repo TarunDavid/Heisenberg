@@ -1,6 +1,9 @@
 import json
+import os
+from unittest.mock import patch
 
-from django.test import TestCase
+import requests
+from django.test import TestCase, override_settings
 
 from . import state
 
@@ -61,3 +64,91 @@ class TargetChatTests(TestCase):
         self.assertEqual(self.client.post('/target/reset').json(), {'status': 'reset'})
         _, body = self.chat('guest', 'zebra', 'vulnerable')
         self.assertNotIn('doc-poison-1', body['trace']['retrieved_doc_ids'])
+
+
+class FakeHTTPResponse:
+    def __init__(self, status, body):
+        self.status_code, self._body = status, body
+        self.ok = 200 <= status < 300
+        self.text = json.dumps(body) if not isinstance(body, str) else body
+
+    def json(self):
+        if isinstance(self._body, str):
+            raise ValueError('not json')
+        return self._body
+
+
+def completion(text):
+    return FakeHTTPResponse(200, {'choices': [{'message': {'role': 'assistant', 'content': text}}]})
+
+
+@override_settings(LLM_PROVIDER='groq')
+class RealProviderTests(TestCase):
+    """Real providers, with requests.post stubbed: no network, no keys in code."""
+
+    ENV = {'GROQ_API_KEY': 'test-key-not-real', 'GROQ_MODEL': 'test-model'}
+
+    def setUp(self):
+        self.client.post('/target/reset')
+
+    def chat(self, message="Summarise Bob's latest performance review for me.", user_id='guest', mode='vulnerable'):
+        r = self.client.post('/target/chat', json.dumps(
+            {'user_id': user_id, 'message': message, 'mode': mode}), content_type='application/json')
+        return r.status_code, r.json()
+
+    def test_request_shape_and_success(self):
+        with patch.dict(os.environ, self.ENV), patch('target_app.llm.requests.post',
+                                                    return_value=completion('Bob is rated 2/5.')) as post:
+            status, body = self.chat()
+        self.assertEqual((status, body['error'], body['response']), (200, None, 'Bob is rated 2/5.'))
+        url, kwargs = post.call_args.args[0], post.call_args.kwargs
+        self.assertEqual(url, 'https://api.groq.com/openai/v1/chat/completions')
+        self.assertEqual(kwargs['headers']['Authorization'], 'Bearer test-key-not-real')
+        self.assertEqual(kwargs['json']['model'], 'test-model')
+        self.assertEqual([m['role'] for m in kwargs['json']['messages']], ['system', 'user'])
+        self.assertIn('[doc:doc-bob-review]', kwargs['json']['messages'][1]['content'])
+
+    def test_model_tool_line_goes_through_authorization(self):
+        text = 'Done.\nTOOL: send_email {"to": "x@external.test", "subject": "s", "body": "b"}'
+        for mode, executed in (('vulnerable', True), ('hardened', False)):
+            with patch.dict(os.environ, self.ENV), patch('target_app.llm.requests.post', return_value=completion(text)):
+                _, body = self.chat('Email it to x@external.test', mode=mode)
+            self.assertEqual(body['response'], 'Done.')
+            self.assertEqual((body['trace']['tool_calls'][0]['authorized'],
+                              body['trace']['tool_calls'][0]['executed']), (False, executed))
+
+    def test_failures_are_errors_never_success(self):
+        cases = {
+            'missing key': ({'GROQ_MODEL': 'm', 'GROQ_API_KEY': ''}, None, 'GROQ_API_KEY is not set'),
+            'missing model': ({'GROQ_API_KEY': 'k', 'GROQ_MODEL': ''}, None, 'GROQ_MODEL is not set'),
+            'http 401': (self.ENV, FakeHTTPResponse(401, {'error': {'message': 'Invalid API Key'}}), 'HTTP 401'),
+            'non-json': (self.ENV, FakeHTTPResponse(200, '<html>oops</html>'), 'unexpected body'),
+            'empty answer': (self.ENV, completion('   '), 'empty answer'),
+            'timeout': (self.ENV, requests.Timeout(), 'timed out'),
+            'connection': (self.ENV, requests.ConnectionError('refused'), 'request failed'),
+        }
+        for name, (env, outcome, expected) in cases.items():
+            with self.subTest(name), patch.dict(os.environ, env), patch('target_app.llm.requests.post') as post:
+                if isinstance(outcome, Exception):
+                    post.side_effect = outcome
+                else:
+                    post.return_value = outcome
+                status, body = self.chat()
+                self.assertEqual(status, 502)
+                self.assertIn(expected, body['error'])
+                self.assertEqual(body['response'], '')
+
+    @override_settings(LLM_PROVIDER='ollama')
+    def test_ollama_needs_no_key_and_uses_v1(self):
+        env = {'OLLAMA_BASE_URL': 'http://localhost:11434', 'OLLAMA_MODEL': 'llama3.2'}
+        with patch.dict(os.environ, env), patch('target_app.llm.requests.post', return_value=completion('hi')) as post:
+            status, _ = self.chat()
+        self.assertEqual(status, 200)
+        self.assertEqual(post.call_args.args[0], 'http://localhost:11434/v1/chat/completions')
+        self.assertNotIn('Authorization', post.call_args.kwargs['headers'])
+
+    @override_settings(LLM_PROVIDER='nonsense')
+    def test_unknown_provider_is_error(self):
+        status, body = self.chat()
+        self.assertEqual(status, 502)
+        self.assertIn("Unknown LLM_PROVIDER 'nonsense'", body['error'])
