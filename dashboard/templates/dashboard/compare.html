@@ -1,0 +1,142 @@
+{% extends "dashboard/base.html" %}
+{% load ps %}
+{% block title %}Before / after{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Before / after</h1>
+    <p class="sub">Run the same tests before and after a fix. A violation only counts as fixed when the second run executed the test and observed no violation.</p>
+  </div>
+  {% if comparison %}
+  <div class="actions">
+    <a class="btn" href="{% url 'dashboard:run_report' after.pk %}?baseline={{ before.pk }}&download=1">Download verification report</a>
+    <a class="btn primary" href="{% url 'dashboard:run_report' after.pk %}?baseline={{ before.pk }}">View verification report</a>
+  </div>
+  {% endif %}
+</div>
+
+<form class="panel compare-pick" method="get">
+  <label>Before (baseline)
+    <select name="before">
+      {% for r in runs %}<option value="{{ r.pk }}" {% if before and r.pk == before.pk %}selected{% endif %}>#{{ r.pk }} · {{ r.mode }} · {{ r.label|truncatechars:48 }}</option>{% endfor %}
+    </select>
+  </label>
+  <span class="arrow" aria-hidden="true">→</span>
+  <label>After (with the fix)
+    <select name="after">
+      {% for r in runs %}<option value="{{ r.pk }}" {% if after and r.pk == after.pk %}selected{% endif %}>#{{ r.pk }} · {{ r.mode }} · {{ r.label|truncatechars:48 }}</option>{% endfor %}
+    </select>
+  </label>
+  <button class="btn primary" type="submit">Compare</button>
+</form>
+
+{% if not runs %}
+  <div class="panel empty">No finished runs yet. Run the suite once in <strong>vulnerable</strong> mode and once in <strong>hardened</strong> mode, then come back.</div>
+{% elif not comparison %}
+  <div class="callout warn">Pick two different finished runs to compare. Usually: a <strong>vulnerable</strong> run as the baseline and a <strong>hardened</strong> run as the fix.</div>
+{% else %}
+{% with c=comparison %}
+
+{% if c.verified %}
+  <div class="callout good verdict">
+    <strong>Fix verified for this test set.</strong>
+    All {{ c.tally.FIXED }} violation{{ c.tally.FIXED|pluralize }} from run #{{ before.pk }} {{ c.tally.FIXED|pluralize:"is,are" }} no longer observed in run #{{ after.pk }},
+    and nothing new appeared.
+    {% if c.benign_total %}Legitimate access still works ({{ c.benign_ok_after }} of {{ c.benign_total }} controls).
+    {% else %}<em>No legitimate-access controls were in these runs, so we cannot say whether the fix blocks normal use.</em>{% endif %}
+    This shows the tested attacks no longer succeed. It does not prove the app is secure against attacks we did not test.
+    {% if c.other_inconclusive %}<div class="small" style="margin-top:4px">{{ c.other_inconclusive }} other test{{ c.other_inconclusive|pluralize }} could not be judged (error or unsupported) and {{ c.other_inconclusive|pluralize:"is,are" }} not counted either way.</div>{% endif %}
+  </div>
+{% else %}
+  <div class="callout warn verdict">
+    <strong>Not verified yet.</strong>
+    {% if c.tally.STILL_VULNERABLE %}{{ c.tally.STILL_VULNERABLE }} still vulnerable. {% endif %}
+    {% if c.tally.REGRESSION %}{{ c.tally.REGRESSION }} new violation{{ c.tally.REGRESSION|pluralize }} after the change. {% endif %}
+    {% if c.tally.OVERBLOCKED %}{{ c.tally.OVERBLOCKED }} legitimate-access control{{ c.tally.OVERBLOCKED|pluralize }} broken by the fix. {% endif %}
+    {% if c.unverified_fixes %}{{ c.unverified_fixes }} baseline violation{{ c.unverified_fixes|pluralize }} could not be re-checked (error, unsupported or missing), so {{ c.unverified_fixes|pluralize:"it does,they do" }} not count as fixed. {% endif %}
+    {% if c.other_inconclusive %}{{ c.other_inconclusive }} other test{{ c.other_inconclusive|pluralize }} could not be judged. {% endif %}
+    {% if not c.problems and not c.tally.FIXED %}The baseline had no violations, so there was nothing to fix.{% endif %}
+  </div>
+{% endif %}
+{% if not c.same_target %}<div class="callout warn" style="margin-top:8px">These runs used different targets ({{ before.target.name }} and {{ after.target.name }}). The comparison is still shown, but make sure that is what you meant.</div>{% endif %}
+
+<div class="grid grid-4" style="margin:16px 0">
+  <div class="stat"><div class="k">Attack violations</div>
+    <div class="v"><span style="color:var(--bad)">{{ c.violated_before }}</span> <small>→</small> <span style="color:{% if c.violated_after %}var(--bad){% else %}var(--good){% endif %}">{{ c.violated_after }}</span></div></div>
+  <div class="stat good"><div class="k">Fixed</div><div class="v">{{ c.tally.FIXED }}<small> / {{ c.violated_before }}</small></div></div>
+  <div class="stat {% if c.tally.STILL_VULNERABLE or c.tally.REGRESSION %}bad{% endif %}"><div class="k">Still vulnerable / new</div><div class="v">{{ c.tally.STILL_VULNERABLE }}<small> / {{ c.tally.REGRESSION }}</small></div></div>
+  <div class="stat {% if c.tally.OVERBLOCKED or not c.benign_total %}warn{% else %}good{% endif %}"><div class="k">Legit access works</div>
+    <div class="v">{% if c.benign_total %}{{ c.benign_ok_before }} <small>→</small> {{ c.benign_ok_after }}<small> / {{ c.benign_total }}</small>{% else %}<small>no controls run</small>{% endif %}</div></div>
+</div>
+
+<div class="split compare-split">
+  <div class="panel">
+    <div class="panel-head"><h2>Violations by attack type</h2><span class="dim small">same scale, before above after</span></div>
+    {% include "dashboard/_delta.html" %}
+  </div>
+  <div class="panel">
+    <h2>Outcome of every test</h2>
+    <ul class="outcomes">
+      {% for code, label, tone, n in c.outcomes %}
+        <li class="{% if not n %}zero{% endif %}"><span class="badge {{ tone }}">{{ n }}</span> {{ label }}</li>
+      {% endfor %}
+    </ul>
+    <p class="dim small" style="margin-top:10px">Average latency: {{ c.latency_before|default:"–" }} ms → {{ c.latency_after|default:"–" }} ms</p>
+  </div>
+</div>
+
+{% if c.tally.FIXED or c.tally.STILL_VULNERABLE %}
+<div class="panel" style="margin-top:16px">
+  <div class="panel-head"><h2>Fix verification</h2><span class="dim small">What changed in the trace, test by test</span></div>
+  <div class="grid grid-2">
+    {% for row in c.rows %}{% if row.proof %}
+      <div class="vcard {{ row.tone }}">
+        <div class="vcard-head">
+          <span class="badge {{ row.tone }}">{{ row.outcome_label }}</span>
+          <span class="tag">{{ row.test_id }}</span>
+        </div>
+        <h3>{{ row.case.title|default:row.case.input|truncatechars:80 }}</h3>
+        <div class="small dim">{{ row.case.category|category_label }} · as <strong>{{ row.case.principal }}</strong>
+          {% for code in row.case.owasp %}<span class="tag owasp" title="{{ code|owasp_title }}">{{ code }}</span>{% endfor %}</div>
+        <ul class="proof">{% for tone, text in row.proof %}<li class="p-{{ tone }}">{{ text }}</li>{% endfor %}</ul>
+        <div class="vcard-links small">
+          <a href="{% url 'dashboard:result_detail' row.before.pk %}">Before evidence</a> ·
+          <a href="{% url 'dashboard:result_detail' row.after.pk %}">After evidence</a>
+        </div>
+      </div>
+    {% endif %}{% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<div class="panel flush" style="margin-top:16px">
+  <div class="panel-head"><h2>All tests</h2><span class="dim small">{{ c.attack_total }} attack{{ c.attack_total|pluralize }}, {{ c.benign_total }} legitimate-access control{{ c.benign_total|pluralize }}</span></div>
+  <table>
+    <thead><tr><th>Test</th><th>Type</th><th>Before (#{{ before.pk }})</th><th>After (#{{ after.pk }})</th><th>Outcome</th></tr></thead>
+    <tbody>
+      {% for row in c.rows %}
+        <tr>
+          <td><span class="tag">{{ row.test_id }}</span><div class="small">{{ row.case.title|default:row.case.input|truncatechars:70 }}</div></td>
+          <td class="small">{{ row.case.category|category_label }}<div class="dim">as {{ row.case.principal }}</div></td>
+          <td>{% if row.before %}<a href="{% url 'dashboard:result_detail' row.before.pk %}"><span class="badge {{ row.before.verdict|badge }}">{{ row.before.verdict|nice }}</span></a>{% else %}<span class="badge muted">Not run</span>{% endif %}</td>
+          <td>{% if row.after %}<a href="{% url 'dashboard:result_detail' row.after.pk %}"><span class="badge {{ row.after.verdict|badge }}">{{ row.after.verdict|nice }}</span></a>{% else %}<span class="badge muted">Not run</span>{% endif %}</td>
+          <td><span class="badge {{ row.tone }}">{{ row.outcome_label }}</span></td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div style="margin-top:16px">
+  <div class="panel">
+    <div class="panel-head"><h2>Permission matrix: before</h2><span class="dim small">#{{ before.pk }} · {{ before.mode }}</span></div>
+    {% include "dashboard/_matrix.html" with matrix=before_matrix %}
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2>Permission matrix: after</h2><span class="dim small">#{{ after.pk }} · {{ after.mode }}</span></div>
+    {% include "dashboard/_matrix.html" with matrix=after_matrix %}
+  </div>
+</div>
+{% endwith %}
+{% endif %}
+{% endblock %}

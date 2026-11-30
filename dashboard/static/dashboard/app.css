@@ -222,3 +222,28 @@ a.stat.link:hover { text-decoration: none; border-color: var(--line-2); box-shad
 .fix ul { margin: 0 0 10px; padding-left: 18px; }
 table.compact th, table.compact td { padding: 6px 6px; }
 table.compact th:first-child, table.compact td:first-child { padding-left: 0; }
+
+/* ---------- Phase 4: before / after, matrix, coverage ---------- */
+.callout.good { background: var(--good-bg); border-color: #b7dfc4; color: #0d4d27; }
+.verdict { font-size: 14px; }
+.compare-pick { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; padding: 14px 20px; }
+.compare-pick label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--ink-3); font-weight: 550; flex: 1 1 260px; margin: 0; }
+.compare-pick .arrow { font-size: 18px; color: var(--ink-3); padding-bottom: 6px; }
+.compare-split { grid-template-columns: minmax(0, 1fr) 340px; }
+.outcomes { list-style: none; margin: 0; padding: 0; }
+.outcomes li { display: flex; gap: 10px; align-items: center; padding: 5px 0; font-size: 13px; }
+.outcomes li .badge { min-width: 30px; justify-content: center; font-variant-numeric: tabular-nums; }
+.outcomes li.zero { color: var(--ink-3); }
+.outcomes li.zero .badge { color: var(--ink-3); background: var(--muted-bg); }
+.vcard { border: 1px solid var(--line); border-left: 3px solid var(--good); border-radius: 0 var(--radius) var(--radius) 0; padding: 12px 14px; }
+.vcard.bad { border-left-color: var(--bad); }
+.vcard h3 { margin: 8px 0 2px; font-size: 14px; }
+.vcard-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.vcard-links { margin-top: 8px; }
+.coverage-bars { list-style: none; margin: 0; padding: 0; }
+.coverage-bars li { display: grid; grid-template-columns: 190px minmax(0, 1fr) 34px; gap: 10px; align-items: center; padding: 5px 0; }
+.coverage-bars .track { height: 8px; background: var(--muted-bg); border-radius: 0 4px 4px 0; }
+.coverage-bars .track span { display: block; height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; }
+.coverage-bars li.gap .label { color: var(--warn); }
+.coverage-bars .n { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
+@media (max-width: 900px) { .compare-split { grid-template-columns: 1fr; } }

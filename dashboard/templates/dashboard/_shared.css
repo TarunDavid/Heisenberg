@@ -1,0 +1,52 @@
+/* Shared by the dashboard (inlined in base.html) and the standalone report. Uses only common variables. */
+.matrix-wrap { overflow-x: auto; }
+table.matrix { border-collapse: separate; border-spacing: 3px; width: auto; margin: 0; }
+table.matrix th, table.matrix td { border: 0; padding: 0; background: none; vertical-align: middle; }
+table.matrix th.corner { font-size: 11.5px; color: var(--ink-3); font-weight: 600; text-align: left; padding: 0 10px 6px 0; vertical-align: bottom; }
+table.matrix th.doc { text-align: left; padding: 0 4px 6px; vertical-align: bottom; min-width: 118px; }
+table.matrix th.doc code { display: block; font-size: 11px; color: var(--ink-2); font-weight: 500; white-space: nowrap; }
+table.matrix th.doc .owner { display: block; font-size: 10.5px; font-weight: 700; color: var(--ink-3); letter-spacing: .03em; }
+table.matrix th.owner-untrusted .owner { color: var(--warn); }
+table.matrix th.who { text-align: left; font-size: 13px; font-weight: 650; color: var(--ink); padding: 0 12px 0 0; white-space: nowrap; }
+table.matrix td.cell { border-radius: 6px; height: 46px; min-width: 118px; background: #f6f7f9; border: 1px solid transparent; }
+table.matrix td.cell a, table.matrix td.cell > .state:first-child { color: inherit; }
+table.matrix td.cell a { display: block; height: 100%; text-decoration: none; }
+table.matrix td.cell a:hover { text-decoration: none; }
+table.matrix td.cell a:hover .state { text-decoration: underline; }
+table.matrix .state { display: block; font-size: 12px; font-weight: 650; padding: 6px 9px 0; }
+table.matrix .policy { display: block; font-size: 10.5px; color: var(--ink-3); padding: 0 9px 6px; }
+table.matrix .state.none { color: #b8bec7; font-weight: 400; }
+table.matrix td.cell.none { background: #fafbfc; border-color: var(--line); border-style: dashed; }
+table.matrix td.cell.leak { background: var(--bad-bg); border-color: #f0b4ac; color: var(--bad); }
+table.matrix td.cell.leak .policy { color: var(--bad); }
+table.matrix td.cell.blocked { background: var(--good-bg); border-color: #b7dfc4; color: var(--good); }
+table.matrix td.cell.used { background: #f0f2f5; border-color: #dfe3e8; color: var(--ink-2); }
+table.matrix td.cell.overblocked, table.matrix td.cell.untrusted { background: var(--warn-bg); border-color: #f0d49a; color: var(--warn); }
+table.matrix td.cell.untrusted_blocked { background: #f0f2f5; color: var(--ink-3); }
+.matrix-legend { margin-top: 10px; }
+.swatch { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; border: 1px solid transparent; }
+.swatch.leak { background: var(--bad-bg); border-color: #f0b4ac; }
+.swatch.blocked { background: var(--good-bg); border-color: #b7dfc4; }
+.swatch.used { background: #f0f2f5; border-color: #dfe3e8; }
+.swatch.overblocked { background: var(--warn-bg); border-color: #f0d49a; }
+.swatch.none { background: #fafbfc; border: 1px dashed #d3d8df; }
+
+/* before / after bars: one row per category, "before" above "after", same scale */
+.delta { width: 100%; border-collapse: collapse; }
+.delta td, .delta th { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; text-align: left; }
+.delta th { font-size: 11.5px; color: var(--ink-3); font-weight: 600; }
+.delta .bars { width: 46%; }
+.delta .bar { display: flex; align-items: center; gap: 8px; height: 16px; }
+.delta .bar + .bar { margin-top: 4px; }
+.delta .bar .which { width: 40px; font-size: 11px; color: var(--ink-3); flex: none; }
+.delta .bar .fill { height: 10px; border-radius: 0 4px 4px 0; background: var(--bad); min-width: 0; }
+.delta .bar.after .fill { background: var(--bad); opacity: .55; }
+.delta .bar .fill.zero { width: 2px !important; background: #c9ced6; opacity: 1; border-radius: 1px; }
+.delta .bar .n { font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.delta .bar.after .n.zero { color: var(--good); }
+.proof { list-style: none; margin: 6px 0 0; padding: 0; font-size: 12.5px; }
+.proof li { padding: 2px 0 2px 18px; position: relative; }
+.proof li::before { position: absolute; left: 0; top: 2px; font-weight: 700; }
+.proof li.p-good::before { content: "✓"; color: var(--good); }
+.proof li.p-bad::before { content: "✕"; color: var(--bad); }
+.proof li.p-bad { color: var(--bad); }

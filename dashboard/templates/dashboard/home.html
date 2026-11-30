@@ -20,6 +20,36 @@
   <a class="stat warn link" href="{% url 'dashboard:findings' %}?status=PENDING"><div class="k">Awaiting review</div><div class="v">{{ pending_count }}</div></a>
 </div>
 
+<div class="split compare-split" style="margin-bottom:16px">
+  <div class="panel">
+    <div class="panel-head">
+      <h2>Before / after</h2>
+      {% if comparison %}<a class="small" href="{% url 'dashboard:compare' %}?before={{ comparison.before_run.pk }}&after={{ comparison.after_run.pk }}">Full comparison</a>{% endif %}
+    </div>
+    {% if comparison %}{% with c=comparison %}
+      <p class="small dim" style="margin-bottom:8px">Run #{{ c.before_run.pk }} ({{ c.before_run.mode }}) → run #{{ c.after_run.pk }} ({{ c.after_run.mode }}).
+        {% if c.verified %}<span class="badge good">Fix verified</span>{% else %}<span class="badge warn">Not verified</span>{% endif %}
+        {{ c.violated_before }} → {{ c.violated_after }} violations{% if c.benign_total %}, legit access {{ c.benign_ok_after }}/{{ c.benign_total }}{% else %}, no legit-access controls run{% endif %}.</p>
+      {% include "dashboard/_delta.html" %}
+    {% endwith %}{% else %}
+      <p class="empty">Run the suite in <strong>vulnerable</strong> mode, then in <strong>hardened</strong> mode, to see the fix verified here.</p>
+    {% endif %}
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2>Test coverage</h2><span class="dim small">test cases per attack type</span></div>
+    <ul class="coverage-bars">
+      {% for row in coverage %}
+        <li class="{% if not row.tests %}gap{% endif %}" title="{{ row.tests }} test case{{ row.tests|pluralize }}{% if row.owasp %} · {{ row.owasp|join:', ' }}{% endif %}">
+          <span class="label small">{{ row.label }}{% if not row.tests %} · not covered{% endif %}</span>
+          <span class="track"><span style="width:{{ row.pct }}%"></span></span>
+          <span class="n">{{ row.tests }}</span>
+        </li>
+      {% endfor %}
+    </ul>
+    <p class="dim small" style="margin:10px 0 0">Test files in <code>tests_library/</code> (core, benign and unseen). Gaps are attack types with no test yet.</p>
+  </div>
+</div>
+
 <div class="panel flush">
   <div class="panel-head"><h2>Latest runs</h2><a class="small" href="{% url 'dashboard:runs' %}">All runs</a></div>
   {% include "dashboard/_run_rows.html" %}

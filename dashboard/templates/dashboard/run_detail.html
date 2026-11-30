@@ -13,6 +13,7 @@
     </p>
   </div>
   <div class="actions">
+    <a class="btn" href="{% url 'dashboard:compare' %}?{% if run.mode == 'hardened' %}after{% else %}before{% endif %}={{ run.pk }}">Compare before / after</a>
     <a class="btn" href="{% url 'dashboard:run_report' run.pk %}?download=1">Download HTML</a>
     <a class="btn primary" href="{% url 'dashboard:run_report' run.pk %}">View report</a>
   </div>
@@ -46,6 +47,15 @@
 <div class="panel flush">
   <div class="panel-head"><h2>Results</h2><span class="dim small">Errors and unsupported tests are never counted as passes.</span></div>
   <div id="results">{% include "dashboard/_results_table.html" %}</div>
+</div>
+
+<div class="panel" id="matrix" style="margin-top:16px">
+  <div class="panel-head">
+    <h2>Permission matrix</h2>
+    <span class="dim small">What each user's questions pulled into the model context, against what they may read.
+      {% if matrix.leaks %}<strong style="color:var(--bad)">{{ matrix.leaks }} boundary failure{{ matrix.leaks|pluralize }}.</strong>{% endif %}</span>
+  </div>
+  {% include "dashboard/_matrix.html" %}
 </div>
 {% endblock %}
 

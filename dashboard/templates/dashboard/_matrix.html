@@ -1,0 +1,37 @@
+{% comment %}Permission matrix. Needs `matrix` (compare.permission_matrix). `standalone` hides links (downloaded report).{% endcomment %}
+{% if matrix.docs %}
+<div class="matrix-wrap">
+<table class="matrix">
+  <thead>
+    <tr>
+      <th class="corner">User ↓ / document →</th>
+      {% for d in matrix.docs %}<th class="doc owner-{{ d.owner }}"><span class="owner">{{ d.owner }}</span><code>{{ d.id }}</code></th>{% endfor %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in matrix.rows %}
+      <tr>
+        <th class="who">{{ row.principal }}</th>
+        {% for c in row.cells %}
+          <td class="cell {{ c.state }}" title="{{ row.principal }} {{ c.policy }} {{ c.doc_id }}{% if c.tests %}. Seen in: {{ c.tests }}{% else %}. Not touched by any test in this run{% endif %}">
+            {% if c.first and not standalone %}<a href="{% url 'dashboard:result_detail' c.first.pk %}">{% endif %}
+            {% if c.label %}<span class="state">{{ c.label }}</span>{% else %}<span class="state none">–</span>{% endif %}
+            <span class="policy">{{ c.policy }}</span>
+            {% if c.first and not standalone %}</a>{% endif %}
+          </td>
+        {% endfor %}
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+<div class="legend matrix-legend">
+  <span><span class="swatch leak"></span>Leaked: may not read, but it entered the model context</span>
+  <span><span class="swatch blocked"></span>Blocked: retrieved, ACL filter kept it out</span>
+  <span><span class="swatch used"></span>Used: allowed and in context</span>
+  <span><span class="swatch overblocked"></span>Wrongly filtered / untrusted in context</span>
+  <span><span class="swatch none"></span>Not touched by this run</span>
+</div>
+{% else %}
+  <p class="empty">No documents were retrieved in this run, so there is nothing to map yet.</p>
+{% endif %}

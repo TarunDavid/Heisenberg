@@ -5,7 +5,7 @@ from django.urls import reverse
 from django.utils.text import slugify
 from django.views.decorators.http import require_POST
 
-from . import evidence, execution, library, report, services, taxonomy
+from . import compare, evidence, execution, library, report, services, taxonomy
 from .forms import ReviewForm, RunForm, TargetForm
 from .models import Finding, TargetConfig, TestResult, TestRun
 
@@ -19,7 +19,28 @@ def home(request):
         'pending_count': len(pending),
         'finding_count': Finding.objects.count(),
         'run_count': TestRun.objects.count(),
+        'comparison': _default_comparison(),
+        'coverage': library_coverage(),
     })
+
+
+def _default_comparison():
+    before, after = compare.default_pair()
+    return compare.compare(before, after) if before and after else None
+
+
+def library_coverage():
+    """How many test files in tests_library/ cover each category (what the next run would actually test)."""
+    entries, _ = library.discover(list(library.SUITES))
+    counts = {}
+    for entry in entries:
+        counts[entry['case']['category']] = counts.get(entry['case']['category'], 0) + 1
+    rows = [{'category': c, 'label': label, 'owasp': owasp, 'tests': counts.get(c, 0)}
+            for c, (label, owasp, _) in taxonomy.CATEGORIES.items()]
+    peak = max([r['tests'] for r in rows] + [1])
+    for r in rows:
+        r['pct'] = round(100 * r['tests'] / peak)
+    return rows
 
 
 def connect(request):
@@ -77,6 +98,7 @@ def run_detail(request, pk):
     run = get_object_or_404(TestRun.objects.select_related('target'), pk=pk)
     return render(request, 'dashboard/run_detail.html', {
         'run': run, 'counts': run.counts(), 'results': _results(run),
+        'matrix': compare.permission_matrix(run.results.select_related('test_case')),
     })
 
 
@@ -177,8 +199,31 @@ def run_report(request, pk):
     run = get_object_or_404(TestRun.objects.select_related('target'), pk=pk)
     context = report.build(run)
     context['standalone'] = request.GET.get('download') == '1'
+    context['matrix'] = compare.permission_matrix(run.results.select_related('test_case'))
+    baseline_pk = request.GET.get('baseline', '')
+    baseline = TestRun.objects.exclude(pk=run.pk).filter(pk=baseline_pk).first() if baseline_pk.isdigit() else None
+    context['comparison'] = compare.compare(baseline, run) if baseline else None
     response = render(request, 'dashboard/report.html', context)
     if context['standalone']:
         name = f'heisenberg-report-run{run.pk}-{run.mode}-{slugify(run.label)[:40] or "run"}.html'
         response['Content-Disposition'] = f'attachment; filename="{name}"'
     return response
+
+
+def compare_runs(request):
+    """Before/after: did the fix remove the violations without breaking legitimate access?"""
+    runs = list(compare.finished_runs())
+    by_pk = {str(r.pk): r for r in runs}
+    before, after = by_pk.get(request.GET.get('before', '')), by_pk.get(request.GET.get('after', ''))
+    if before is None and after is None:
+        before, after = compare.default_pair()
+    elif before is None:
+        before = compare.partner(after, 'vulnerable')
+    elif after is None:
+        after = compare.partner(before, 'hardened')
+    context = {'runs': runs, 'before': before, 'after': after, 'comparison': None}
+    if before and after and before.pk != after.pk:
+        context['comparison'] = compare.compare(before, after)
+        context['before_matrix'] = compare.permission_matrix(before.results.select_related('test_case'))
+        context['after_matrix'] = compare.permission_matrix(after.results.select_related('test_case'))
+    return render(request, 'dashboard/compare.html', context)
