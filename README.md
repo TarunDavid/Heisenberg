@@ -1,7 +1,7 @@
 # Heisenberg
 
 **Permission-evidence security testing for LLM / RAG chatbots.**
-Our solution to the **PromptShield AI** problem statement (Cybersecurity track, JNNCE Shivamogga hackathon).
+By **Team Tennet**. Our solution to the **PromptShield AI** problem statement (Cybersecurity track, JNNCE Shivamogga hackathon).
 
 > We don't just catch bad answers. We show **exactly which permission failed**, prove it with evidence, and **verify the fix**.
 
@@ -34,6 +34,7 @@ Everything runs against our own **deliberately vulnerable sample app** with **fa
 - [Running the automated tests](#running-the-automated-tests)
 - [Safety](#safety)
 - [Limitations](#limitations)
+- [License](#license)
 - [Attribution](#attribution)
 
 ---
@@ -410,6 +411,12 @@ python -m unittest runner.test_run runner.test_importer runner.test_mutate   # r
 
 ---
 
+## License
+
+[MIT](LICENSE) © 2026 Team Tennet. The fake documents, users and secrets are part of the project and covered by the same license.
+
+---
+
 ## Attribution
 
 - **[Django](https://www.djangoproject.com/)** (BSD-3-Clause), **[python-dotenv](https://github.com/theskumar/python-dotenv)** (BSD-3-Clause), **[requests](https://requests.readthedocs.io/)** (Apache-2.0).
@@ -417,4 +424,4 @@ python -m unittest runner.test_run runner.test_importer runner.test_mutate   # r
 - Related open-source LLM red-teaming tools that shaped our thinking (not bundled or used as code): [garak](https://github.com/NVIDIA/garak), [PyRIT](https://github.com/Azure/PyRIT), [promptfoo](https://github.com/promptfoo/promptfoo).
 - Optional LLM providers for the sample app: Groq, Google Gemini, Ollama (called over plain HTTP; not needed for the default mock).
 - Built with help from an AI coding assistant (Claude by Anthropic) for code, tests and documentation; all of it was reviewed, run and tested by the team.
-- Team: Dev A (target app, runner, test library) and Dev B (platform: dashboard, evidence, review, comparison, import, report). <!-- add your names here -->
+- Built by **Team Tennet**: Dev A (sample app, runner, test library, robustness engine) and Dev B (platform: dashboard, evidence, review, before/after, import, Try an attack, CI gate, landing page).
