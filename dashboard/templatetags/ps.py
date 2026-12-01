@@ -81,3 +81,16 @@ def mark_secrets(text, assertion=None):
 def pretty_json(value):
     import json
     return json.dumps(value, indent=2, ensure_ascii=False, default=str)
+
+
+@register.simple_tag
+def asset(path):
+    """Static URL with a version from the file's modification time, so browsers never keep an old copy
+    of a stylesheet or script after it changes (?v=<mtime>)."""
+    import os
+
+    from django.contrib.staticfiles import finders
+    from django.templatetags.static import static
+    found = finders.find(path) or finders.find(os.path.normpath(path))  # prefixed dirs need OS separators on Windows
+    version = int(os.path.getmtime(found)) if found else 0
+    return f'{static(path)}?v={version}'

@@ -1,10 +1,10 @@
-{% load static %}<!doctype html>
+{% load static ps %}<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Heisenberg{% endblock %} · Heisenberg</title>
-  <link rel="stylesheet" href="{% static 'dashboard/app.css' %}">
+  <link rel="stylesheet" href="{% asset 'dashboard/app.css' %}">
   <style>{% include "dashboard/_shared.css" %}</style>
   {% block head %}{% endblock %}
 </head>
@@ -44,6 +44,8 @@
   </main>
 
   <footer>A result of "no violation observed" means no violation was seen for that test. It does not mean the system is secure.</footer>
+  <script src="{% asset 'dashboard/field.js' %}" defer></script>
+  <script src="{% asset 'dashboard/app.js' %}" defer></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

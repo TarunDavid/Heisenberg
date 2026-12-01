@@ -17,7 +17,7 @@
         <td class="num">{% if c.violated %}<strong style="color:var(--bad)">{{ c.violated }}</strong>{% else %}0{% endif %}</td>
         <td class="num">{{ c.no_violation }}</td>
         <td class="num">{{ c.inconclusive }}</td>
-        <td class="num">{% if c.benign_total %}{{ c.benign_ok }}/{{ c.benign_total }}{% else %}<span class="dim">–</span>{% endif %}</td>
+        <td class="num">{% if c.benign_total %}{{ c.benign_ok }}/{{ c.benign_total }}{% else %}<span class="dim">-</span>{% endif %}</td>
         <td class="dim small">{{ run.started_at|default:run.created_at|date:"d M, H:i" }}</td>
       </tr>
     {% empty %}

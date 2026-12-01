@@ -125,6 +125,8 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
 
 STATIC_URL = 'static/'
+# The README screenshots double as real images on the landing page: served at /static/shots/<file>.
+STATICFILES_DIRS = [('shots', BASE_DIR / 'screenshots')]
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field

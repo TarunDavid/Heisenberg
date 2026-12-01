@@ -17,9 +17,9 @@
           {% elif r.test_case.is_benign and r.verdict == 'NO_VIOLATION_OBSERVED' %}<span class="badge good">Legit access works</span>
           {% else %}<span class="badge {{ r.verdict|badge }}">{{ r.verdict|nice }}</span>{% endif %}
         </td>
-        <td>{% if r.finding %}<span class="badge {{ r.finding.effective_severity|badge }}">{{ r.finding.effective_severity|nice }}</span>{% else %}<span class="dim">–</span>{% endif %}</td>
+        <td>{% if r.finding %}<span class="badge {{ r.finding.effective_severity|badge }}">{{ r.finding.effective_severity|nice }}</span>{% else %}<span class="dim">-</span>{% endif %}</td>
         <td class="small dim">{{ r.reason|truncatechars:110 }}</td>
-        <td class="num small dim">{{ r.latency_ms|default_if_none:"–" }}</td>
+        <td class="num small dim">{{ r.latency_ms|default_if_none:"-" }}</td>
       </tr>
     {% empty %}
       <tr><td colspan="8" class="empty">{% if run.status == 'QUEUED' or run.status == 'RUNNING' %}Waiting for the first result…{% else %}No results.{% endif %}</td></tr>

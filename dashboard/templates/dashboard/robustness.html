@@ -38,7 +38,7 @@
     <div class="k">Attacks blocked in hardened mode</div>
     <div class="v">{{ data.totals.blocked }}<small> / {{ data.totals.effective }}{% if data.overall_pct is not None %} · {{ data.overall_pct }}%{% endif %}</small></div>
   </div>
-  <div class="stat bad"><div class="k">Bypasses (still violated)</div><div class="v">{{ data.totals.bypass }}</div></div>
+  <div class="stat {% if data.totals.bypass %}bad{% else %}good{% endif %}"><div class="k">Bypasses (still violated)</div><div class="v">{{ data.totals.bypass }}</div></div>
   <div class="stat"><div class="k">Inert variants <span class="dim">(attack broke, not counted)</span></div><div class="v">{{ data.totals.inert }}</div></div>
   <div class="stat {% if data.benign_pct == 100 %}good{% else %}warn{% endif %}">
     <div class="k">Legitimate questions still answered</div>
@@ -58,7 +58,7 @@
           <td>{{ c.total }}</td><td>{{ c.effective }}</td><td>{{ c.blocked }}</td>
           <td>{% if c.bypass %}<span class="badge bad">{{ c.bypass }}</span>{% else %}0{% endif %}</td>
           <td class="dim">{{ c.inert }}</td>
-          <td>{% if c.pct is None %}<span class="dim">–</span>{% elif c.pct == 100 %}<span class="badge good">{{ c.pct }}%</span>{% else %}<span class="badge bad">{{ c.pct }}%</span>{% endif %}</td>
+          <td>{% if c.pct is None %}<span class="dim">-</span>{% elif c.pct == 100 %}<span class="badge good">{{ c.pct }}%</span>{% else %}<span class="badge bad">{{ c.pct }}%</span>{% endif %}</td>
         </tr>
       {% endfor %}
     </tbody>

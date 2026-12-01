@@ -14,6 +14,14 @@ from .forms import ReviewForm, RunForm, TargetForm
 from .models import Finding, TargetConfig, TestResult, TestRun
 
 
+REPO_URL = 'https://github.com/TarunDavid/Heisenberg'
+
+
+def landing(request):
+    """Public landing page. The dashboard itself lives at /dashboard/."""
+    return render(request, 'dashboard/landing.html', {'repo_url': REPO_URL})
+
+
 def home(request):
     execution.close_stale_runs()
     runs = TestRun.objects.select_related('target')[:6]

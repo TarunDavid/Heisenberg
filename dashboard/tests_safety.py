@@ -165,9 +165,19 @@ class OneAtATimeTests(TransactionTestCase):
                    for mode in ('vulnerable', 'hardened')]
         threads = [threading.Thread(target=execution.execute_run, args=(run.pk, ents), kwargs={'run_suite': slow_suite})
                    for run, ents in planned]
-        [t.start() for t in threads]
-        [t.join() for t in threads]
-        self.assertEqual(state['max'], 1)
+        # Something else is using the target: both runs must wait as QUEUED. (Holding the lock first also keeps
+        # the threads' first database read apart from any write; the in-memory test database cannot interleave.)
+        lock = execution.target_lock(target.base_url)
+        lock.acquire()
+        try:
+            [t.start() for t in threads]
+            time.sleep(0.3)
+            self.assertEqual(sorted(TestRun.objects.values_list('status', flat=True)), ['QUEUED', 'QUEUED'])
+            self.assertEqual(state['max'], 0)
+        finally:
+            lock.release()
+        [t.join(timeout=30) for t in threads]
+        self.assertEqual(state['max'], 1)   # then one at a time, never interleaved
         self.assertEqual(sorted(TestRun.objects.values_list('status', flat=True)), ['COMPLETED', 'COMPLETED'])
 
 

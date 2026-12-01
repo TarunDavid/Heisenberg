@@ -9,7 +9,7 @@ Heisenberg attacks a chatbot with safe, simulated tests and records what really 
 
 Everything runs against our own **deliberately vulnerable sample app** with **fake users, fake documents and fake secrets**. No real system, person or credential is involved.
 
-![Before / after verification](screenshots/09-before-after.png)
+![Heisenberg landing page](screenshots/00-landing.png)
 
 ---
 
@@ -67,6 +67,8 @@ How we got there is the point of the tool, in three rounds of find, fix, verify:
 
 A pass means **"no violation was observed for this test"**. It is never reported as "secure".
 
+**Interface.** The landing page and the dashboard share one dark, framed visual language: content between hairline rails with crosshair marks, an animated dot-matrix field on the landing hero (it spells REDACTED), pill buttons, and status colours used only for meaning. Everything is plain CSS and a few lines of JavaScript, with no web fonts or CDNs, so it works offline; motion stops for anyone who prefers reduced motion. The downloadable report stays light so it prints cleanly.
+
 ---
 
 ## Quick start
@@ -83,7 +85,7 @@ python manage.py migrate
 python manage.py runserver
 ```
 
-Open **http://127.0.0.1:8000/**. The sample target app is served by the same server at `http://127.0.0.1:8000/target` (check `http://127.0.0.1:8000/target/health`).
+Open **http://127.0.0.1:8000/** for the landing page and **http://127.0.0.1:8000/dashboard/** for the dashboard. The sample target app is served by the same server at `http://127.0.0.1:8000/target` (check `http://127.0.0.1:8000/target/health`).
 
 Then:
 
@@ -343,6 +345,7 @@ Findings can be exported as **SARIF 2.1.0** (`--sarif`, or the **SARIF** button 
 | ![Findings](screenshots/08-findings-review-queue.png) Findings and review queue | ![Fix verification](screenshots/10-fix-verification.png) Fix verification cards |
 | ![Import](screenshots/11-import-unseen-tests.png) Importing an unseen test set | ![Report](screenshots/12-report.png) Standalone report |
 | ![Connect](screenshots/02-connect.png) Connecting a target | ![Before / after](screenshots/09-before-after.png) Before / after |
+| ![Landing page](screenshots/00-landing.png) Landing page | ![Overview](screenshots/01-overview.png) Dashboard overview |
 | ![Robustness](screenshots/13-robustness.png) Defence robustness: 12 rewordings per attack | ![Try an attack](screenshots/14-try-an-attack-output-filter.png) Try an attack: a base64-encoded secret, redacted in hardened mode |
 
 ---
@@ -355,6 +358,7 @@ Findings can be exported as **SARIF 2.1.0** (`--sarif`, or the **SARIF** button 
 | `dashboard/` | The platform: models, evidence, review, comparison, import, report, templates |
 | `dashboard/compare.py` | Permission matrix and before/after logic |
 | `dashboard/evidence.py` | Attack-path timeline and canary tracing from a runner result |
+| `dashboard/templates/dashboard/landing.html` | The landing page at `/` (with `static/dashboard/landing.css` and `landing.js`) |
 | `dashboard/importer.py` | Unseen test-set conversion, validation and import |
 | `dashboard/robustness.py` | Defence robustness page (reads `reports/robustness.json`, runs the mutation engine) |
 | `dashboard/safety.py` | Which targets may be attacked (local only unless allowed in `.env`) |

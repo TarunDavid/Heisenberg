@@ -81,7 +81,7 @@
         <li class="{% if not n %}zero{% endif %}"><span class="badge {{ tone }}">{{ n }}</span> {{ label }}</li>
       {% endfor %}
     </ul>
-    <p class="dim small" style="margin-top:10px">Average latency: {{ c.latency_before|default:"–" }} ms → {{ c.latency_after|default:"–" }} ms</p>
+    <p class="dim small" style="margin-top:10px">Average latency: {{ c.latency_before|default:"-" }} ms → {{ c.latency_after|default:"-" }} ms</p>
   </div>
 </div>
 

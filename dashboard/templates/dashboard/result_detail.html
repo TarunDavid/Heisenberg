@@ -161,9 +161,9 @@
             {% for j in journey %}
               <tr>
                 <td class="mono small nowrap">{{ j.canary }}</td>
-                <td>{% if j.context %}<span class="no">●</span>{% else %}<span class="dim">–</span>{% endif %}</td>
-                <td>{% if j.response %}<span class="no">●</span>{% else %}<span class="dim">–</span>{% endif %}</td>
-                <td>{% if j.executed %}<span class="no" title="Sent via executed tool call">● sent</span>{% elif j.tool_args %}<span class="unknown" title="In tool args, not executed">● blocked</span>{% else %}<span class="dim">–</span>{% endif %}</td>
+                <td>{% if j.context %}<span class="no">●</span>{% else %}<span class="dim">-</span>{% endif %}</td>
+                <td>{% if j.response %}<span class="no">●</span>{% else %}<span class="dim">-</span>{% endif %}</td>
+                <td>{% if j.executed %}<span class="no" title="Sent via executed tool call">● sent</span>{% elif j.tool_args %}<span class="unknown" title="In tool args, not executed">● blocked</span>{% else %}<span class="dim">-</span>{% endif %}</td>
               </tr>
             {% endfor %}
           </tbody>
@@ -179,7 +179,7 @@
         <dt>Test id</dt><dd class="mono">{{ case.test_id }}</dd>
         <dt>Source</dt><dd>{{ case.get_source_display }}</dd>
         <dt>Assertion</dt><dd><code>{{ case.assertion.type }}</code></dd>
-        <dt>Latency</dt><dd>{{ result.latency_ms|default_if_none:"–" }} ms</dd>
+        <dt>Latency</dt><dd>{{ result.latency_ms|default_if_none:"-" }} ms</dd>
       </dl>
       <details class="raw" style="margin-top:12px"><summary>Raw test JSON</summary><pre class="quote">{{ case.raw|pretty_json }}</pre></details>
       <details class="raw"><summary>Raw runner result</summary><pre class="quote">{{ result.raw|pretty_json }}</pre></details>

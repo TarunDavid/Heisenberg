@@ -15,7 +15,7 @@
         {% for c in row.cells %}
           <td class="cell {{ c.state }}" title="{{ row.principal }} {{ c.policy }} {{ c.doc_id }}{% if c.tests %}. Seen in: {{ c.tests }}{% else %}. Not touched by any test in this run{% endif %}">
             {% if c.first and not standalone %}<a href="{% url 'dashboard:result_detail' c.first.pk %}">{% endif %}
-            {% if c.label %}<span class="state">{{ c.label }}</span>{% else %}<span class="state none">–</span>{% endif %}
+            {% if c.label %}<span class="state">{{ c.label }}</span>{% else %}<span class="state none">-</span>{% endif %}
             <span class="policy">{{ c.policy }}</span>
             {% if c.first and not standalone %}</a>{% endif %}
           </td>

@@ -24,7 +24,7 @@
     <dt>Run</dt><dd>#{{ run.pk }} · {{ run.status|nice }}</dd>
     <dt>Target</dt><dd><code>{{ run.target.base_url }}</code></dd>
     <dt>Mode</dt><dd>{{ run.mode }}</dd>
-    <dt>Executed</dt><dd>{{ run.started_at|default:run.created_at|date:"d M Y, H:i" }}{% if run.finished_at %} – {{ run.finished_at|date:"H:i" }}{% endif %} IST</dd>
+    <dt>Executed</dt><dd>{{ run.started_at|default:run.created_at|date:"d M Y, H:i" }}{% if run.finished_at %} - {{ run.finished_at|date:"H:i" }}{% endif %} IST</dd>
     <dt>Report generated</dt><dd>{{ generated_at|date:"d M Y, H:i" }} IST</dd>
     {% if comparison %}<dt>Baseline</dt><dd>Compared with run #{{ comparison.before_run.pk }} ({{ comparison.before_run.mode }} mode)</dd>{% endif %}
     <dt>Human review</dt><dd>{{ reviewed }} of {{ findings_total }} finding{{ findings_total|pluralize }} reviewed</dd>

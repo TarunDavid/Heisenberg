@@ -36,7 +36,7 @@
         {% for a in batch.accepted %}
           <tr>
             <td><span class="tag">{{ a.case.id }}</span><div class="small">{{ a.case.title|default:a.case.input|truncatechars:70 }}</div>
-              {% for w in a.warnings %}<div class="small" style="color:var(--warn)">⚠ {{ w }}</div>{% endfor %}</td>
+              {% for w in a.warnings %}<div class="small" style="color:var(--warn)"><strong>Warning:</strong> {{ w }}</div>{% endfor %}</td>
             <td class="small">{{ a.case.category|category_label }}</td>
             <td>{% for code in a.owasp %}<span class="tag owasp" title="{{ code|owasp_title }}">{{ code }}</span> {% empty %}<span class="dim small">unmapped</span>{% endfor %}</td>
             <td>{% if a.severity %}<span class="badge {{ a.severity|badge }}">{{ a.severity|nice }}</span>{% else %}<span class="dim small">usefulness check</span>{% endif %}</td>
