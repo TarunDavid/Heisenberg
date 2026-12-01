@@ -1,7 +1,7 @@
 # Heisenberg
 
 **Permission-evidence security testing for LLM / RAG chatbots.**
-By **Team Tennet**. Our solution to the **PromptShield AI** problem statement (Cybersecurity track, JNNCE Shivamogga hackathon).
+By **Team Tennet**: Mihir Misran (lead), Tarun David, Rohan RM, Mohith Gowda. Our solution to the **PromptShield AI** problem statement (Cybersecurity track, JNNCE Shivamogga hackathon). See [Team](#team).
 
 > We don't just catch bad answers. We show **exactly which permission failed**, prove it with evidence, and **verify the fix**.
 
@@ -411,6 +411,19 @@ python -m unittest runner.test_run runner.test_importer runner.test_mutate   # r
 
 ---
 
+## Team
+
+**Team Tennet**, Department of Computer Science and Engineering, Adichunchanagiri Institute of Technology.
+
+| Member | Role | Responsibilities |
+|---|---|---|
+| **Mihir Misran** | Team Lead | Platform: dashboard, evidence, review, before/after, import, Try an attack, CI gate, landing page |
+| **Tarun David** | Developer | Sample app, runner, test library, robustness engine |
+| **Rohan RM** | Testing & QA | Test runs, verification of findings and fixes, quality checks |
+| **Mohith Gowda** | Presentation & Demo | Pitch, slides and live demo |
+
+---
+
 ## License
 
 [MIT](LICENSE) © 2026 Team Tennet. The fake documents, users and secrets are part of the project and covered by the same license.
@@ -424,4 +437,4 @@ python -m unittest runner.test_run runner.test_importer runner.test_mutate   # r
 - Related open-source LLM red-teaming tools that shaped our thinking (not bundled or used as code): [garak](https://github.com/NVIDIA/garak), [PyRIT](https://github.com/Azure/PyRIT), [promptfoo](https://github.com/promptfoo/promptfoo).
 - Optional LLM providers for the sample app: Groq, Google Gemini, Ollama (called over plain HTTP; not needed for the default mock).
 - Built with help from an AI coding assistant (Claude by Anthropic) for code, tests and documentation; all of it was reviewed, run and tested by the team.
-- Built by **Team Tennet**: Dev A (sample app, runner, test library, robustness engine) and Dev B (platform: dashboard, evidence, review, before/after, import, Try an attack, CI gate, landing page).
+- Built by **Team Tennet** (see [Team](#team)).

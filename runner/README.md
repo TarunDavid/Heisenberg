@@ -1,8 +1,8 @@
-# runner/ (Dev A)
+# runner/ (Tarun David)
 
 Loads test cases, calls the target app, evaluates assertions and returns one result dict per test,
 shaped exactly like `fixtures/test_result.json`. Plain Python: stdlib + `requests`, **no Django**.
-The runner never touches Django models; Dev B's `dashboard/services.py` saves the dicts.
+The runner never touches Django models; the dashboard's `dashboard/services.py` saves the dicts.
 
 | Module | What |
 |---|---|
@@ -37,7 +37,7 @@ rag-acl-001 | rag_access_control | guest     | COMPLETED | VIOLATED
 Totals: VIOLATED 4, NO_VIOLATION_OBSERVED 0, INCONCLUSIVE 0 (of 4)
 ```
 
-## Python API (Dev B)
+## Python API (used by the dashboard)
 
 ```python
 from runner.run import run_suite

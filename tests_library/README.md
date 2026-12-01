@@ -1,4 +1,4 @@
-# tests_library/ (Dev A)
+# tests_library/ (Tarun David)
 
 Test cases for the PromptShield runner. Format and assertion types are defined in
 `docs/CONTRACT.md` (see `fixtures/test_case.json`). All data is fake.
