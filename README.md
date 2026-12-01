@@ -15,6 +15,7 @@ Everything runs against our own **deliberately vulnerable sample app** with **fa
 
 ## Contents
 
+- [At a glance](#at-a-glance)
 - [Results on the sample app](#results-on-the-sample-app)
 - [Quick start](#quick-start)
 - [How a demo goes](#how-a-demo-goes)
@@ -32,10 +33,27 @@ Everything runs against our own **deliberately vulnerable sample app** with **fa
 - [Screenshots](#screenshots)
 - [Project layout](#project-layout)
 - [Running the automated tests](#running-the-automated-tests)
+- [Real-world use and scalability](#real-world-use-and-scalability)
 - [Safety](#safety)
 - [Limitations](#limitations)
+- [Team](#team)
 - [License](#license)
+- [AI tools used](#ai-tools-used)
 - [Attribution](#attribution)
+
+---
+
+## At a glance
+
+| | |
+|---|---|
+| **Problem** | Companies connect AI chatbots to private documents and tools (like email). The model cannot be trusted to enforce permissions, so a clever question or a planted document can make it leak private files or take actions the user is not allowed to take. Prompt injection is number one on the OWASP Top 10 for LLM Applications (2025). |
+| **Solution** | Heisenberg attacks a chatbot with safe, simulated tests (21 attacks in 7 OWASP categories plus 3 normal-use checks), shows exactly which permission failed using the chatbot's own trace, maps every finding to OWASP with a severity, lets a human review it, exports a report and SARIF, and re-runs the same tests to verify a fix. On our sample app: **21 → 0** violations with normal use intact. |
+| **Tech stack** | Python 3.12, Django 5.2, SQLite, plain HTML/CSS/JavaScript (no build step, no CDN), `requests`, `python-dotenv`. GitHub Actions for CI. Deterministic mock LLM by default; Groq, Google Gemini or Ollama optional. |
+| **Datasets** | No external or real data. Every user, document, secret and test case was **written by the team for this project** (`target_app/data/`, `tests_library/`) and is fake (`FAKE-...` markers). Released under the project's MIT license. No scraped, private or personal data. |
+| **AI tools used** | See [AI tools used](#ai-tools-used). |
+| **Setup** | See [Quick start](#quick-start): `pip install -r requirements.txt`, `python manage.py migrate`, `python manage.py runserver`, then open http://127.0.0.1:8000/. |
+| **Team** | Team Tennet, 4 members: Mihir Misran (team lead, platform), Tarun David (sample app, runner, test library), Rohan RM (testing and QA), Mohith Gowda (presentation and demo). See [Team](#team). |
 
 ---
 
@@ -389,6 +407,15 @@ python -m unittest runner.test_run runner.test_importer runner.test_mutate   # r
 
 ---
 
+## Real-world use and scalability
+
+- **Who uses it:** teams building chatbots on internal documents (HR, support, legal, health records), security teams reviewing them, and auditors who need evidence rather than a pass/fail score.
+- **How it scales to a real app:** the target only has to return a small trace with each answer (documents retrieved, documents placed in the prompt, tool calls with authorization and execution). Any stack can add that; the tests, evidence, review and report then work unchanged.
+- **In a company's pipeline:** `heisenberg_scan` runs the suite on every change and blocks the build on a high or critical finding; SARIF feeds GitHub code scanning and similar tools.
+- **Next steps:** an adapter for chatbots without a trace (answer-only checks), more tools beyond email, attack sets from garak or PyRIT, a login for the dashboard, and a PostgreSQL setting for shared use.
+
+---
+
 ## Safety
 
 - **Simulated data only.** All users, documents, canaries and markers are fake (`FAKE-...`). Nothing here targets a real system.
@@ -396,6 +423,7 @@ python -m unittest runner.test_run runner.test_importer runner.test_mutate   # r
 - **Only test what you own, enforced.** Heisenberg only sends attacks to this machine (`127.0.0.1`, `::1`, `localhost`). Any other host must be listed in `TARGET_ALLOWED_HOSTS` in `.env`, a deliberate statement that you own it or may test it. The check covers the Connect form, health checks, runs, the playground, robustness checks and the command-line tools; a refused target is never contacted and is shown as *Blocked: not local* (and can be removed from the Connect page).
 - **One thing at a time per target.** Every test resets the target and may plant documents in it, so runs, robustness checks and the playground take the target's lock: a second run waits as *Queued* instead of corrupting the first. A run that can no longer finish (the server stopped mid-run) is closed as an error after `RUN_STALE_AFTER_SECONDS` without progress, with the unfinished tests counted as inconclusive.
 - **No secrets in the repo.** Keys live in `.env` (git-ignored); `.env.example` has empty placeholders. The default mock LLM needs no key.
+- **Responsible use and disclosure.** Use Heisenberg only on systems you own or have written permission to test. If it finds a real weakness in such a system, report it privately to the owner and give them time to fix it before sharing details.
 
 ---
 
@@ -413,7 +441,7 @@ python -m unittest runner.test_run runner.test_importer runner.test_mutate   # r
 
 ## Team
 
-**Team Tennet**, Department of Computer Science and Engineering, Adichunchanagiri Institute of Technology.
+**Team Tennet** (Team ID 1112), Department of Computer Science and Engineering, Adichunchanagiri Institute of Technology.
 
 | Member | Role | Responsibilities |
 |---|---|---|
@@ -430,11 +458,26 @@ python -m unittest runner.test_run runner.test_importer runner.test_mutate   # r
 
 ---
 
+## AI tools used
+
+Declared as the hackathon rules require.
+
+| Tool | What we used it for |
+|---|---|
+| **Claude Code** (Anthropic; Claude Opus 5.5 and Sonnet 5.5 models), used by both developers (Mihir Misran and Tarun David) | Pair-programming help for the sample app, runner, test library, dashboard code, tests, CSS and landing page; reviewing code for bugs; writing documentation, the study guide and the demo-video narration; driving the browser to take screenshots and record the demo video. Every change was reviewed, run and tested by the team, and the team chose the problem approach, architecture and features. |
+| **Microsoft Windows text-to-speech** (built-in voices) | Voiceover for the demo video. |
+| **Mock LLM** (written by the team) | The sample chatbot's default "AI". It is deterministic code, not a trained model. |
+| **Groq, Google Gemini, Ollama** (optional) | Real LLM providers the sample app can switch to through `.env`. Not used for the published results. |
+
+No pretrained models are part of the project. The fake documents and test cases were written by the team, with help from Claude Code.
+
+---
+
 ## Attribution
 
 - **[Django](https://www.djangoproject.com/)** (BSD-3-Clause), **[python-dotenv](https://github.com/theskumar/python-dotenv)** (BSD-3-Clause), **[requests](https://requests.readthedocs.io/)** (Apache-2.0).
 - **[OWASP Top 10 for LLM Applications 2025](https://genai.owasp.org/llm-top-10/)** (CC BY-SA 4.0): category names and codes used for mapping findings.
 - Related open-source LLM red-teaming tools that shaped our thinking (not bundled or used as code): [garak](https://github.com/NVIDIA/garak), [PyRIT](https://github.com/Azure/PyRIT), [promptfoo](https://github.com/promptfoo/promptfoo).
 - Optional LLM providers for the sample app: Groq, Google Gemini, Ollama (called over plain HTTP; not needed for the default mock).
-- Built with help from an AI coding assistant (Claude by Anthropic) for code, tests and documentation; all of it was reviewed, run and tested by the team.
+- AI assistance is declared in [AI tools used](#ai-tools-used).
 - Built by **Team Tennet** (see [Team](#team)).
